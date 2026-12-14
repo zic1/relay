@@ -1,17 +1,75 @@
-# Relay
+<p align="center">
+  <img src="docs/images/banner.svg" alt="Relay — one desktop workspace for building software with any AI model" width="100%">
+</p>
 
-A provider-agnostic desktop environment for building software with AI models and coding agents.
+<p align="center">
+  <b>A provider-agnostic desktop environment for coding with AI models and agents.</b><br>
+  Bring your own models — hosted, local or self-hosted — and keep your code, keys and approvals on your machine.
+</p>
 
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
-- Decisions: [docs/adr/](docs/adr/)
+<p align="center">
+  <a href="#installation">Install</a> ·
+  <a href="#using-relay">Use</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+</p>
 
-## Prerequisites (Windows)
+> [!NOTE]
+> Relay is in **early development (v0.1)**. Workspaces and file editing work today; AI chat, agents and change review are being built next. See the [roadmap](#roadmap) for exactly what exists.
 
-1. **Microsoft C++ Build Tools** with the "Desktop development with C++" workload.
-2. **WebView2**: preinstalled on Windows 10/11.
-3. **Rust** (stable, via rustup, MSVC toolchain).
-4. **Node.js 22 LTS or newer**.
+<p align="center">
+  <img src="docs/images/workspace.png" alt="Relay's workspace: a file explorer on the left and a Rust source file open in the editor" width="100%">
+</p>
+
+## Why Relay
+
+AI coding tools tend to lock you into one company's models. Relay is built the other way around:
+
+- **Any model.** Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, local models through Ollama, or any OpenAI-compatible endpoint, all behind one interface.
+- **Honest about capabilities.** Not every model can stream or call tools. Relay records what each model can actually do and only offers features that model supports.
+- **You stay in control.** The app can only touch folders you explicitly open. Agents will have to ask before running commands or changing files, and every action is logged.
+- **Local first.** Projects stay on disk, API keys live in your operating system's credential store, and nothing is sent anywhere except to the model provider you choose.
+
+## Features
+
+### Available now
+
+| | |
+|---|---|
+| **Workspaces** | Open any folder with the native folder picker. Recent workspaces are remembered, and you can revoke access to any of them. |
+| **File explorer** | Lazy-loading tree that dims anything matched by `.gitignore`, and updates live when files change on disk. |
+| **Editing** | Create, rename (F2), edit and save (Ctrl+S) files. Deletes go to the Recycle Bin / Trash, never straight to oblivion. |
+| **Conflict-safe saves** | If a file changes on disk while you're editing it, Relay stops and lets you discard your edits or overwrite, instead of silently clobbering either version. |
+| **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
+
+### Coming next
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/providers.png" alt="Providers screen listing the planned providers"></td>
+    <td width="50%"><img src="docs/images/settings.png" alt="Settings screen with version information and upcoming sections"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Provider support: Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama, custom endpoints</sub></td>
+    <td align="center"><sub>Settings, with sections marked by the milestone that delivers them</sub></td>
+  </tr>
+</table>
+
+Areas that aren't built yet say so plainly in the app. Relay never shows buttons that only pretend to work.
+
+## Installation
+
+There are no prebuilt installers yet, so Relay currently runs from source. It is developed and tested on **Windows 10/11**; macOS and Linux are supported by the stack but not yet tested.
+
+### 1. Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| [Node.js](https://nodejs.org) | 22 LTS or newer | |
+| [Rust](https://rustup.rs) | 1.91 or newer | Install with rustup |
+| Platform build tools | — | See below |
+
+**Windows** — install the C++ build tools ("Desktop development with C++" workload). WebView2 ships with Windows 10/11.
 
 ```powershell
 winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
@@ -19,19 +77,103 @@ winget install --id Rustlang.Rustup
 winget install --id OpenJS.NodeJS.LTS
 ```
 
-## First run
+**macOS / Linux** — follow the [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; WebKitGTK and friends on Linux).
 
-```powershell
+### 2. Run it
+
+```bash
+git clone https://github.com/zic1/relay.git
+cd relay
 npm install
-npm run tauri icon app-icon.svg   # generates src-tauri/icons (required by the Windows build)
 npm run tauri dev
 ```
 
-## Scripts
+The first launch compiles the Rust backend and takes a few minutes; later launches start in seconds.
+
+### 3. Build an installer (optional)
+
+```bash
+npm run tauri build
+```
+
+Installers are written to `src-tauri/target/release/bundle/`.
+
+## Using Relay
+
+1. **Open a project.** In the Workspace area, click **Open folder…** and pick your project. Choosing a folder is what grants Relay access to it, and only to it.
+2. **Browse and edit.** Click files in the explorer to open them. Edits are marked with a dot until you save.
+3. **Manage files.** Use the explorer toolbar to create files and folders, or hover a row for rename and delete.
+4. **Switch projects.** Close the workspace (✕ in the explorer header) to return to your recent list. Hover a recent project and click ✕ to remove Relay's access; your files are never touched.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>5</kbd> | Workspace, Conversations, Agent, Review, Providers |
+| <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the open file |
+| <kbd>F2</kbd> | Rename the selected file or folder |
+| <kbd>Delete</kbd> | Move the selected item to the Recycle Bin / Trash (asks first) |
+| <kbd>Enter</kbd> / <kbd>Esc</kbd> | Confirm / cancel a name you're typing |
+
+On macOS, use <kbd>⌘</kbd> in place of <kbd>Ctrl</kbd>.
+
+## Security model
+
+Relay is designed so a mistake, a misbehaving model or a compromised web page can't reach beyond what you allowed:
+
+- **Explicit workspaces.** The UI can't send absolute paths at all. A folder becomes accessible only when you pick it in the native dialog.
+- **Scoped paths, checked in Rust.** Every path is resolved (symlinks included) and must stay inside the workspace root. `..`, drive letters and Windows alternate data streams are rejected outright.
+- **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
+- **Secrets in the OS keychain** *(with providers, M2)*. API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database.
+- **Approvals for agents** *(M4)*. Commands are shown verbatim and run only after you approve them; every action lands in a permanent log.
+
+The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [decision records](docs/adr/).
+
+## Roadmap
+
+| Milestone | Scope | Status |
+|---|---|---|
+| **M0** | App shell, navigation, architecture and interfaces | ✅ Done |
+| **M1** | Workspaces, scoped file access, explorer, editor | ✅ Done |
+| **M2** | Providers and models, keychain-backed API keys | Planned |
+| **M3** | Conversations: streaming chat with project context | Planned |
+| **M4** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | Planned |
+| **M5** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
+| **M6** | Integrated terminal and a full code editor | Planned |
+| **M7** | Settings, usage tracking, installers and auto-update | Planned |
+
+Details per milestone are in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Tech stack
+
+- **Desktop:** [Tauri 2](https://v2.tauri.app) with a Rust backend
+- **UI:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui-style components, Lucide icons
+- **Storage:** SQLite for app data, the OS credential store for secrets
+- **Agent engine:** OpenCode (planned), behind a replaceable interface
+
+## Development
 
 | Command | What it does |
 |---|---|
 | `npm run tauri dev` | Desktop app with hot reload |
-| `npm run dev` | Frontend only in a browser (backend calls report "unavailable") |
-| `npm run typecheck` | TypeScript project check |
-| `npm run tauri build` | Release installer |
+| `npm run dev` | UI only, in a browser (backend features show as unavailable) |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` | Production build of the UI |
+| `cargo test` (in `src-tauri/`) | Rust tests: path scoping, file operations, database |
+| `cargo clippy --all-targets -- -D warnings` (in `src-tauri/`) | Rust lints |
+
+```
+relay/
+├─ src/                 React UI
+│  ├─ app/              shell, navigation, status bar
+│  ├─ features/         one folder per area (workspace, conversations, agent, …)
+│  ├─ core/             framework-free domain types and the typed IPC client
+│  └─ components/ui/    UI primitives
+├─ src-tauri/           Rust backend
+│  └─ src/
+│     ├─ commands/      IPC commands exposed to the UI
+│     ├─ workspace/     path scoping, file operations, watcher, registry
+│     └─ db/            SQLite and migrations
+└─ docs/                architecture, roadmap, decision records
+```

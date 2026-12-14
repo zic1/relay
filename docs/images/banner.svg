@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-label="Relay — one desktop workspace for any AI model">
+  <defs>
+    <radialGradient id="glow" cx="22%" cy="50%" r="60%">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#ffffff" stroke-opacity="0.035"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="240" rx="16" fill="#141417"/>
+  <rect width="960" height="240" rx="16" fill="url(#grid)"/>
+  <rect width="960" height="240" rx="16" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="959" height="239" rx="15.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+
+  <g transform="translate(96 64) scale(0.2246)">
+    <rect width="512" height="512" rx="112" fill="#1c1c21" stroke="#ffffff" stroke-opacity="0.1" stroke-width="4"/>
+    <path d="M160 352V160h112a64 64 0 0 1 0 128h-48l96 64" fill="none" stroke="#a78bfa" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="368" cy="352" r="24" fill="#a78bfa"/>
+  </g>
+
+  <text x="246" y="118" fill="#ececf1" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="56" font-weight="600" letter-spacing="-1.5">Relay</text>
+  <text x="248" y="156" fill="#9d9daa" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20">One desktop workspace for building software with any AI model.</text>
+  <text x="248" y="186" fill="#a78bfa" fill-opacity="0.85" font-family="'JetBrains Mono', 'Cascadia Code', Consolas, monospace" font-size="14">Tauri 2 · Rust · React · provider-agnostic</text>
+</svg>
