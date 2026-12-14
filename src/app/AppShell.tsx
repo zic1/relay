@@ -5,6 +5,7 @@ import { ProvidersArea } from "@/features/providers/ProvidersArea";
 import { ReviewArea } from "@/features/review/ReviewArea";
 import { SettingsArea } from "@/features/settings/SettingsArea";
 import { WorkspaceArea } from "@/features/workspace/WorkspaceArea";
+import { CommandsProvider } from "@/features/commands/CommandsProvider";
 import { WorkspaceProvider } from "@/features/workspace/WorkspaceProvider";
 import { ActivityRail } from "./ActivityRail";
 import type { AreaId } from "./areas";
@@ -51,13 +52,15 @@ export function AppShell() {
     <TooltipProvider>
       <NavigationProvider>
         <WorkspaceProvider>
-          <div className="flex h-full flex-col bg-canvas">
-            <div className="flex min-h-0 flex-1">
-              <ActivityRail />
-              <Areas appInfo={appInfo} />
+          <CommandsProvider>
+            <div className="flex h-full flex-col bg-canvas">
+              <div className="flex min-h-0 flex-1">
+                <ActivityRail />
+                <Areas appInfo={appInfo} />
+              </div>
+              <StatusBar appInfo={appInfo} />
             </div>
-            <StatusBar appInfo={appInfo} />
-          </div>
+          </CommandsProvider>
         </WorkspaceProvider>
       </NavigationProvider>
     </TooltipProvider>

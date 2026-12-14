@@ -3,6 +3,8 @@ import { useCallback, useRef, useState } from "react";
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
 import { Button } from "@/components/ui/button";
+import { CommandPanel } from "@/features/commands/CommandPanel";
+import { useCommands } from "@/features/commands/CommandsProvider";
 import type { WorkspacePath } from "@/core/workspace/types";
 import { Explorer } from "./Explorer";
 import { FileEditor } from "./FileEditor";
@@ -35,6 +37,7 @@ export function WorkspaceArea() {
 
 function OpenWorkspace({ onClose }: { onClose: () => void }) {
   const { current } = useWorkspace();
+  const { panelOpen } = useCommands();
   const [openPath, setOpenPath] = useState<WorkspacePath | null>(null);
   const [dirty, setDirty] = useState(false);
   /** A file the user asked to open while the current one has unsaved changes. */
@@ -82,46 +85,49 @@ function OpenWorkspace({ onClose }: { onClose: () => void }) {
   if (!current) return null;
 
   return (
-    <div className="flex h-full">
-      <Explorer
-        workspace={current}
-        openPath={openPath}
-        onOpenFile={(p) => requestOpen(p)}
-        onPathMoved={onPathMoved}
-        onClose={() => requestOpen(null, onClose)}
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        {pending && (
-          <div role="alertdialog" aria-label="Unsaved changes" className="flex items-center gap-3 border-b bg-warning/10 px-4 py-2 text-xs">
-            <span className="flex-1">
-              <span className="font-mono">{openPath}</span> has unsaved changes.
-            </span>
-            <Button size="sm" variant="primary" onClick={() => void resolvePending("save")}>
-              Save
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => void resolvePending("discard")}>
-              Discard
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void resolvePending("cancel")}>
-              Cancel
-            </Button>
-          </div>
-        )}
-        {openPath ? (
-          <FileEditor
-            key={openPath}
-            workspaceId={current.id}
-            path={openPath}
-            onDirtyChange={setDirty}
-            saveRef={saveRef}
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-subtle-foreground">
-            <FileText className="size-5" strokeWidth={1.4} />
-            Select a file to view or edit it.
-          </div>
-        )}
+    <div className="flex h-full flex-col">
+      <div className="flex min-h-0 flex-1">
+        <Explorer
+          workspace={current}
+          openPath={openPath}
+          onOpenFile={(p) => requestOpen(p)}
+          onPathMoved={onPathMoved}
+          onClose={() => requestOpen(null, onClose)}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {pending && (
+            <div role="alertdialog" aria-label="Unsaved changes" className="flex items-center gap-3 border-b bg-warning/10 px-4 py-2 text-xs">
+              <span className="flex-1">
+                <span className="font-mono">{openPath}</span> has unsaved changes.
+              </span>
+              <Button size="sm" variant="primary" onClick={() => void resolvePending("save")}>
+                Save
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => void resolvePending("discard")}>
+                Discard
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void resolvePending("cancel")}>
+                Cancel
+              </Button>
+            </div>
+          )}
+          {openPath ? (
+            <FileEditor
+              key={openPath}
+              workspaceId={current.id}
+              path={openPath}
+              onDirtyChange={setDirty}
+              saveRef={saveRef}
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-subtle-foreground">
+              <FileText className="size-5" strokeWidth={1.4} />
+              Select a file to view or edit it.
+            </div>
+          )}
+        </div>
       </div>
+      {panelOpen && <CommandPanel workspaceId={current.id} />}
     </div>
   );
 }

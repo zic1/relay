@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
 
+use crate::exec::service::CommandService;
 use crate::workspace::scope::Scope;
 use crate::workspace::watcher::WorkspaceWatcher;
 use crate::AppError;
@@ -19,14 +20,16 @@ impl OpenWorkspace {
 }
 
 pub struct AppState {
-    db: Mutex<Connection>,
+    db: Arc<Mutex<Connection>>,
+    /// The only way to start a process (ADR-0004).
+    pub commands: Arc<CommandService>,
     /// Workspaces opened in this run. File commands only work on these.
     open: Mutex<HashMap<String, OpenWorkspace>>,
 }
 
 impl AppState {
-    pub fn new(db: Connection) -> Self {
-        Self { db: Mutex::new(db), open: Mutex::new(HashMap::new()) }
+    pub fn new(db: Arc<Mutex<Connection>>, commands: Arc<CommandService>) -> Self {
+        Self { db, commands, open: Mutex::new(HashMap::new()) }
     }
 
     pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {

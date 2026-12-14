@@ -1,10 +1,13 @@
 mod commands;
 mod db;
 mod error;
+mod exec;
 mod state;
 mod workspace;
 
 pub use error::AppError;
+
+use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
 
@@ -17,7 +20,13 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join("relay.db"))?;
-            app.manage(state::AppState::new(conn));
+            exec::audit::mark_interrupted(&conn)?;
+            let db = Arc::new(Mutex::new(conn));
+            let commands = exec::service::CommandService::new(
+                Arc::clone(&db),
+                Arc::new(commands::exec::TauriEvents(app.handle().clone())),
+            );
+            app.manage(state::AppState::new(db, commands));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -33,6 +42,16 @@ pub fn run() {
             commands::workspace::fs_create_dir,
             commands::workspace::fs_rename,
             commands::workspace::fs_delete,
+            commands::exec::command_preview,
+            commands::exec::command_request,
+            commands::exec::command_approve,
+            commands::exec::command_reject,
+            commands::exec::command_cancel,
+            commands::exec::command_live,
+            commands::exec::command_get,
+            commands::exec::command_history,
+            commands::exec::exec_policy_get,
+            commands::exec::exec_policy_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Relay");

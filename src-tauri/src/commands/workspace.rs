@@ -61,6 +61,7 @@ pub fn workspace_open(app: AppHandle, state: State<'_, AppState>, id: String) ->
 #[tauri::command(async)]
 pub fn workspace_close(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
+    state.commands.close_workspace(&id)?;
     Ok(())
 }
 
@@ -73,6 +74,7 @@ pub fn workspace_list_recent(state: State<'_, AppState>) -> Result<Vec<Workspace
 #[tauri::command(async)]
 pub fn workspace_forget(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
+    state.commands.close_workspace(&id)?;
     registry::forget(&*state.db()?, &id)
 }
 

@@ -23,6 +23,9 @@ pub enum AppError {
     /// The file changed on disk since the caller last read it.
     #[error("conflict: {0}")]
     Conflict(String),
+    /// The command line can't be run as given (shell syntax, unclosed quote…).
+    #[error("invalid command: {0}")]
+    InvalidCommand(String),
     #[error("i/o error: {0}")]
     Io(String),
     #[error("database error: {0}")]

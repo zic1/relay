@@ -26,7 +26,7 @@ decisions. Decisions with lasting consequences are recorded as ADRs in `docs/adr
 │     ▼                                    secrets/    OS keychain (keyring)       │
 │  core/*  (domain, interfaces)            db/         SQLite (rusqlite + migrations)│
 │     │                                    terminal/   PTY sessions (portable-pty) │
-│     ▼                                    policy/     command approval rules      │
+│     ▼                                    exec/       commands, approvals, audit  │
 │  core/ipc  ── invoke / events ─────────► agent_host/ supervises engine sidecar   │
 │                                                 │                                │
 └─────────────────────────────────────────────────┼────────────────────────────────┘
@@ -74,15 +74,20 @@ relay/
 │  ├─ src/
 │  │  ├─ lib.rs                builder, plugin + command registration
 │  │  ├─ error.rs              serializable AppError
+│  │  ├─ state.rs              AppState: database, open workspaces, command service
+│  │  ├─ db/                   SQLite connection + migrations
+│  │  ├─ workspace/            scope checks, file operations, registry, watcher
+│  │  ├─ exec/                 parse, classify, policy, redact, runner, service, audit (ADR-0004)
 │  │  └─ commands/             IPC handlers (thin; delegate to domain modules)
-│  │     (planned: workspace/, secrets/, db/, terminal/, policy/, agent_host/)
+│  │     (planned: secrets/, terminal/, agent_host/)
 │  ├─ capabilities/            Tauri 2 permission sets (least privilege)
 │  └─ tauri.conf.json
 └─ (planned) engines/opencode/ adapter package + sidecar fetch script
 ```
 
 Rules:
-- `features/*` may import `core/*`, `components/*`, `lib/*`. Never another feature's internals.
+- `features/*` may import `core/*`, `components/*`, `lib/*`, and another feature's public
+  components and hooks (e.g. `CommandPanel`, `useCommands`), never its internal state.
 - `core/*` imports nothing from React, Tauri UI packages or engine SDKs, except `core/ipc`,
   which is the one place that imports `@tauri-apps/api`.
 - Engine SDKs are imported only inside their adapter (`engines/<name>`).
@@ -94,6 +99,7 @@ Rules:
 | API keys, tokens | OS credential store (Windows Credential Manager, macOS Keychain, Secret Service) via `keyring` crate | SQLite stores only a `secret_ref` like `relay/provider/<id>` |
 | Providers, models, sessions, messages, action log, settings | SQLite in the app data dir | migrations versioned in Rust |
 | Workspace files | user's disk | accessed only through scoped Rust commands |
+| Command history | SQLite `command_runs` | redacted command, args and output (max 512 KB per run); never environment variables |
 | Engine state | isolated `OPENCODE_CONFIG_DIR` under app data | never the user's global OpenCode config |
 
 ## 5. Security model
@@ -102,11 +108,16 @@ Rules:
   canonicalized and must be inside one of them (symlinks resolved). Anything else returns
   `AppError::OutOfScope` unless the user approves a one-off grant. The Tauri `fs` plugin is
   not exposed to the WebView.
-- **Commands.** Agent-requested shell commands go through `policy/`: classified
-  (read-only / mutating / destructive / network), shown verbatim to the user, and executed only
-  after approval unless the user created an explicit allow rule. Engine permission requests
-  (OpenCode's `permission.asked`) are mapped onto the same approval UI — Relay is the single
-  approval authority, and the engine is configured with `ask` for edits and bash.
+- **Commands** (ADR-0004, `src-tauri/src/exec`). Every command, from the user or an agent, goes
+  through `CommandService`: parsed without a shell, classified (read / write / network /
+  destructive / blocked), shown verbatim, and executed only after approval. Only read-only
+  commands can be set to run without asking; destructive ones are confirmed again in a native
+  dialog the WebView cannot answer. The WebView approves a pending request *id*, never an argv.
+  Engine permission requests (OpenCode's `permission.asked`) will be mapped onto the same
+  service: Relay is the single approval authority, and the engine is configured with `ask`.
+- **Command audit log.** `command_runs` records each request's command, working directory,
+  classification, decision, timestamps, exit code and output, all redacted (`exec::redact`);
+  environment variables are never stored.
 - **Action log.** Every tool call, file write, command, approval and rejection is appended to an
   `agent_actions` table. The log is append-only from the app's point of view.
 - **Egress.** Project content leaves the machine only inside a request to the provider bound to
@@ -131,7 +142,7 @@ and the UI offers chat-only mode instead of failing at runtime.
 |---|---|---|---|
 | R1 | **OpenCode SDK churn.** The SDK moved from `@opencode-ai/sdk` to `@opencode/sdk` / `@opencode/client`, with new session APIs (`location: { directory }`). More breakage is likely. | Adapter rewrites | Pin exact versions; isolate in `engines/opencode`; contract tests against a recorded event stream. |
 | R2 | **Sidecar packaging.** OpenCode ships as a standalone (Bun-compiled) binary. Tauri `externalBin` needs one binary per target triple, named `opencode-<triple>[.exe]`, plus code signing on macOS/Windows. | Build pipeline complexity, larger installer | Fetch-and-verify script pinned by version + checksum; CI matrix per target. |
-| R3 | **Windows behaviour** of the engine (paths, shells, PTY, line endings) gets less upstream testing than macOS/Linux. | Agent tool failures on Windows | Test Windows early (Milestone 4); normalize paths in the adapter; PowerShell vs bash detection. |
+| R3 | **Windows behaviour** of the engine (paths, shells, PTY, line endings) gets less upstream testing than macOS/Linux. | Agent tool failures on Windows | Test Windows early (Milestone 5); normalize paths in the adapter; PowerShell vs bash detection. |
 | R4 | **Credential handling.** OpenCode normally persists provider auth to its own files in plaintext JSON. | Violates "no plaintext keys" | Isolated `OPENCODE_CONFIG_DIR`; inject keys per launch via env from the keychain; never call engine auth-persist APIs; verify on disk in tests. |
 | R5 | **Two permission systems.** OpenCode has its own allow/ask/deny config. | Silent auto-approval if misconfigured | Generate engine config with `ask` for edit/bash/webfetch; Relay policy decides; reject unknown permission types by default. |
 | R6 | **Engine server exposure.** A localhost HTTP server is reachable by other local processes. | Local privilege abuse | Bind 127.0.0.1, random per-launch password (OpenCode supports `OPENCODE_PASSWORD`), password held only in Rust. |
@@ -144,3 +155,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0001: Rust supervises the agent engine; WebView never holds secrets.
 - ADR-0002: Relay's model registry + capability flags are authoritative; engines adapt to it.
 - ADR-0003: No router library at the shell level; navigation is typed app state (desktop app, no URLs).
+- ADR-0004: Commands run without a shell through one Rust approval service shared by users and agents.

@@ -1,13 +1,13 @@
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
 import type { AppInfoState } from "@/app/useAppInfo";
+import { CommandPermissions } from "./CommandPermissions";
 
 const SECTIONS: { title: string; milestone: string; summary: string }[] = [
-  { title: "Appearance", milestone: "M7", summary: "Theme, density, fonts" },
-  { title: "Permissions", milestone: "M4", summary: "Command approval rules and file access grants" },
-  { title: "Models", milestone: "M2", summary: "Defaults and capability overrides" },
-  { title: "Storage", milestone: "M1", summary: "Database location, history retention" },
-  { title: "Usage", milestone: "M7", summary: "Tokens and estimated cost per provider" },
+  { title: "Appearance", milestone: "M8", summary: "Theme, density, fonts" },
+  { title: "Models", milestone: "M3", summary: "Defaults and capability overrides" },
+  { title: "Storage", milestone: "M8", summary: "Database location, history retention" },
+  { title: "Usage", milestone: "M8", summary: "Tokens and estimated cost per provider" },
 ];
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -37,6 +37,15 @@ export function SettingsArea({ appInfo }: { appInfo: AppInfoState }) {
             </>
           )}
         </dl>
+
+        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Command permissions</h2>
+        <p className="mb-2 text-xs text-subtle-foreground">
+          Relay runs commands without a shell, only inside the open workspace, and records every request in the
+          command history.
+        </p>
+        <div className="mb-10">
+          <CommandPermissions />
+        </div>
 
         <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Coming next</h2>
         <ul className="divide-y border-y">

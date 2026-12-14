@@ -7,6 +7,7 @@ export type AppErrorKind =
   | "not-found"
   | "already-exists"
   | "conflict"
+  | "invalid-command"
   | "io"
   | "database"
   | "internal";

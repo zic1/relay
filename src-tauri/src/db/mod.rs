@@ -15,6 +15,39 @@ const MIGRATIONS: &[&str] = &[
         root_path      TEXT NOT NULL UNIQUE,
         last_opened_at TEXT NOT NULL
     );",
+    // 2: key/value settings and the command audit log.
+    // Command lines and output are stored redacted; environment variables are never stored.
+    // workspace_id has no foreign key so history survives "remove from list".
+    "CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    CREATE TABLE command_runs (
+        id               TEXT PRIMARY KEY,
+        workspace_id     TEXT NOT NULL,
+        workspace_name   TEXT NOT NULL,
+        origin           TEXT NOT NULL,
+        command          TEXT NOT NULL,
+        program          TEXT NOT NULL,
+        args_json        TEXT NOT NULL,
+        cwd              TEXT NOT NULL,
+        risk             TEXT NOT NULL,
+        summary          TEXT NOT NULL,
+        reasons_json     TEXT NOT NULL,
+        decision         TEXT NOT NULL,
+        status           TEXT NOT NULL,
+        exit_code        INTEGER,
+        error            TEXT,
+        timeout_secs     INTEGER NOT NULL,
+        requested_at     TEXT NOT NULL,
+        decided_at       TEXT,
+        started_at       TEXT,
+        finished_at      TEXT,
+        output_json      TEXT,
+        output_truncated INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX command_runs_by_workspace ON command_runs (workspace_id, requested_at DESC);
+    CREATE INDEX command_runs_by_time ON command_runs (requested_at DESC);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {
