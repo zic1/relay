@@ -2,6 +2,7 @@
 name = "relay"
 version = "0.1.0"
 description = "Relay â€” provider-agnostic AI coding environment"
+license = "MIT"
 edition = "2021"
 rust-version = "1.91"
 

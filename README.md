@@ -11,7 +11,8 @@
   <a href="#installation">Install</a> ·
   <a href="#using-relay">Use</a> ·
   <a href="#roadmap">Roadmap</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a>
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="LICENSE">MIT License</a>
 </p>
 
 > [!NOTE]
@@ -177,3 +178,7 @@ relay/
 │     └─ db/            SQLite and migrations
 └─ docs/                architecture, roadmap, decision records
 ```
+
+## License
+
+Relay is released under the [MIT License](LICENSE).
