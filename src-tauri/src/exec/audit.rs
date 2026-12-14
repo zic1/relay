@@ -110,7 +110,9 @@ pub fn get(conn: &Connection, id: &str) -> Result<(CommandRun, Vec<OutputChunk>)
     Ok((run, output))
 }
 
-/// Newest first. `before` is a `requested_at` cursor for paging.
+/// Newest first. `before` is a `requested_at` cursor for paging. Will back the agent action
+/// log view (M5); only tests use it for now.
+#[cfg(test)]
 pub fn list(conn: &Connection, workspace_id: Option<&str>, before: Option<&str>, limit: u32) -> Result<Vec<CommandRun>, AppError> {
     let limit = limit.clamp(1, 500) as i64;
     let mut stmt = conn.prepare(&format!(

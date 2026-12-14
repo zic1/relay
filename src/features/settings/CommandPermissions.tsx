@@ -44,13 +44,13 @@ export function CommandPermissions() {
             checked={policy.readOnly === "ask"}
             onSelect={() => void update({ readOnly: "ask" })}
             title="Ask every time"
-            description="Every command waits for your approval."
+            description="Every read-only command an agent asks for waits for your approval."
           />
           <Choice
             checked={policy.readOnly === "auto"}
             onSelect={() => void update({ readOnly: "auto" })}
             title="Run automatically"
-            description="Commands like git status or ls run right away. They're still recorded in the history."
+            description="Agent commands like git status or ls run right away. They're still recorded in the agent log."
           />
         </div>
       </fieldset>
@@ -63,7 +63,7 @@ export function CommandPermissions() {
             <RiskBadge risk="destructive" />
           </div>
           <p className="mt-1.5 text-xs text-subtle-foreground">
-            Always need your approval. Destructive commands are confirmed again in a system dialog.
+            Always need your approval when an agent asks. Destructive ones are confirmed again in a system dialog.
           </p>
         </div>
         <span className="shrink-0 text-xs text-muted-foreground">Always ask</span>
@@ -73,7 +73,7 @@ export function CommandPermissions() {
         <div>
           <RiskBadge risk="blocked" />
           <p className="mt-1.5 text-xs text-subtle-foreground">
-            Shells, privilege escalation, system tools and anything that reaches outside the workspace.
+            Shells, privilege escalation, system tools and anything that reaches outside the workspace. Never run, whoever asks.
           </p>
         </div>
         <span className="shrink-0 text-xs text-muted-foreground">Never run</span>

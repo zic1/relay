@@ -38,10 +38,10 @@ export function SettingsArea({ appInfo }: { appInfo: AppInfoState }) {
           )}
         </dl>
 
-        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Command permissions</h2>
+        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Agent command permissions</h2>
         <p className="mb-2 text-xs text-subtle-foreground">
-          Relay runs commands without a shell, only inside the open workspace, and records every request in the
-          command history.
+          Commands you type in the terminal run right away. Commands an agent asks for follow these rules and are
+          recorded in the agent log. Either way, Relay runs them without a shell and only inside the open workspace.
         </p>
         <div className="mb-10">
           <CommandPermissions />

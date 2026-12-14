@@ -127,7 +127,7 @@ function OpenWorkspace({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-      {panelOpen && <CommandPanel workspaceId={current.id} />}
+      {panelOpen && <CommandPanel workspaceId={current.id} workspaceName={current.name} />}
     </div>
   );
 }

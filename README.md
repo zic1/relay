@@ -16,7 +16,7 @@
 </p>
 
 > [!NOTE]
-> Relay is in **early development (v0.1)**. Workspaces, file editing and approved command execution work today; AI chat, agents and change review are being built next. See the [roadmap](#roadmap) for exactly what exists.
+> Relay is in **early development (v0.1)**. Workspaces, file editing and a built-in command terminal work today; AI chat, agents and change review are being built next. See the [roadmap](#roadmap) for exactly what exists.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Relay's workspace: a file explorer on the left and a Rust source file open in the editor" width="100%">
@@ -42,8 +42,8 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Editing** | Create, rename (F2), edit and save (Ctrl+S) files. Deletes go to the Recycle Bin / Trash, never straight to oblivion. |
 | **Conflict-safe saves** | If a file changes on disk while you're editing it, Relay stops and lets you discard your edits or overwrite, instead of silently clobbering either version. |
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
-| **Commands with approval** | Run tools like `git`, `npm` or `cargo` from the Commands panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Relay shows exactly what will run, where, and how risky it is (read-only, write, network or destructive) and waits for your approval. Shells and anything that reaches outside the workspace are blocked. |
-| **Live output and history** | stdout and stderr stream into the panel; you can stop a command at any time, and runaway commands time out. Every request, decision and result is kept in a searchable, redacted history. |
+| **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
+| **Agent command approval** | When agents arrive (M5), every command they want to run appears in the terminal with what it is, where it runs and how risky it is (read-only, write, network or destructive). It runs only after you approve it, and is kept in a redacted agent log. |
 
 ### Coming next
 
@@ -122,12 +122,11 @@ Installers are written to `src-tauri/target/release/bundle/`.
 
 ### Running commands
 
-1. Open the **Commands** panel from the status bar or with <kbd>Ctrl</kbd>+<kbd>`</kbd>.
-2. Type a command such as `git status` or `npm run build`. As you type, Relay shows its classification and what it will do.
-3. Press **Review** (or <kbd>Enter</kbd>). The approval card lists the program, each argument, the working directory and the reasons for the classification. **Approve** to run it or **Reject** to discard it. Destructive commands ask once more in a system dialog.
-4. Watch the output live, press **Stop** to cancel, and browse earlier runs in the history list.
+1. Open the **terminal** panel from the status bar or with <kbd>Ctrl</kbd>+<kbd>`</kbd>.
+2. Type a command such as `git status` or `npm run build`. Relay warns you while typing if it's something it won't run.
+3. Press <kbd>Enter</kbd>. The command runs right away and its output streams into the panel; press **Stop** to cancel it. Use the eraser button to clear the scrollback.
 
-Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection aren't available; put multi-step tasks in a package script instead. In **Settings → Command permissions** you can let read-only commands run without asking and change the default timeout.
+Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection aren't available; put multi-step tasks in a package script instead. In **Settings → Agent command permissions** you choose whether read-only agent commands need your approval and set the default timeout.
 
 ### Keyboard shortcuts
 
@@ -136,7 +135,7 @@ Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection
 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>5</kbd> | Workspace, Conversations, Agent, Review, Providers |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the open file |
-| <kbd>Ctrl</kbd>+<kbd>`</kbd> | Show or hide the Commands panel |
+| <kbd>Ctrl</kbd>+<kbd>`</kbd> | Show or hide the terminal panel |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next command in the command field |
 | <kbd>F2</kbd> | Rename the selected file or folder |
 | <kbd>Delete</kbd> | Move the selected item to the Recycle Bin / Trash (asks first) |
@@ -152,7 +151,7 @@ Relay is designed so a mistake, a misbehaving model or a compromised web page ca
 - **Scoped paths, checked in Rust.** Every path is resolved (symlinks included) and must stay inside the workspace root. `..`, drive letters and Windows alternate data streams are rejected outright.
 - **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
 - **Secrets in the OS keychain** *(with providers, M3)*. API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database.
-- **Approved commands, no shell.** Commands run without a shell, only inside the open workspace. Anything that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every request lands in a redacted history. Agents (M5) will use the same approval path.
+- **No shell, approved agent commands.** Commands run without a shell, only inside the open workspace. Commands you type run right away; anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
 
 The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [decision records](docs/adr/).
 
@@ -162,7 +161,7 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 |---|---|---|
 | **M0** | App shell, navigation, architecture and interfaces | ✅ Done |
 | **M1** | Workspaces, scoped file access, explorer, editor | ✅ Done |
-| **M2** | Command execution with approvals, timeouts and an audit history | ✅ Done |
+| **M2** | Command execution: terminal, agent approvals, timeouts and an audit log | ✅ Done |
 | **M3** | Providers and models, keychain-backed API keys | Planned |
 | **M4** | Conversations: streaming chat with project context | Planned |
 | **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | Planned |

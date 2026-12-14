@@ -42,14 +42,14 @@ function CommandsItem() {
         "flex h-full items-center gap-1.5 px-2 hover:bg-white/[0.04] hover:text-foreground",
         pendingCount > 0 && "bg-warning/15 text-warning hover:text-warning",
       )}
-      title={`Commands (${modKeyLabel}+\`)`}
+      title={`Terminal (${modKeyLabel}+\`)`}
     >
       <SquareTerminal className="size-3" />
       {pendingCount > 0
-        ? `${pendingCount} command${pendingCount === 1 ? "" : "s"} awaiting approval`
+        ? `${pendingCount} agent request${pendingCount === 1 ? "" : "s"} awaiting approval`
         : runningCount > 0
           ? `${runningCount} running`
-          : "Commands"}
+          : "Terminal"}
     </button>
   );
 }

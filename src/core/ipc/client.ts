@@ -63,10 +63,6 @@ interface Commands {
   command_cancel: { args: { id: CommandId }; result: CommandRun };
   command_live: { args: Record<string, never>; result: CommandRun[] };
   command_get: { args: { id: CommandId }; result: CommandDetail };
-  command_history: {
-    args: { workspaceId: WorkspaceId | null; before: string | null; limit: number };
-    result: CommandRun[];
-  };
   exec_policy_get: { args: Record<string, never>; result: ExecPolicy };
   exec_policy_set: { args: { policy: ExecPolicy }; result: ExecPolicy };
 }
@@ -116,7 +112,6 @@ const commands: CommandService = {
   cancel: (id) => invoke("command_cancel", { id }),
   live: () => invoke("command_live", {}),
   get: (id) => invoke("command_get", { id }),
-  history: (workspaceId, before, limit) => invoke("command_history", { workspaceId, before, limit }),
   getPolicy: () => invoke("exec_policy_get", {}),
   setPolicy: (policy) => invoke("exec_policy_set", { policy }),
 };

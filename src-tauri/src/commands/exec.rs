@@ -8,7 +8,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::exec::audit;
 use crate::exec::classify::{classify, Classification};
 use crate::exec::parse::parse;
 use crate::exec::policy::{self, ExecPolicy};
@@ -120,16 +119,6 @@ pub fn command_live(state: State<'_, AppState>) -> Result<Vec<CommandRun>, AppEr
 #[tauri::command(async)]
 pub fn command_get(state: State<'_, AppState>, id: String) -> Result<CommandDetail, AppError> {
     state.commands.detail(&id)
-}
-
-#[tauri::command(async)]
-pub fn command_history(
-    state: State<'_, AppState>,
-    workspace_id: Option<String>,
-    before: Option<String>,
-    limit: Option<u32>,
-) -> Result<Vec<CommandRun>, AppError> {
-    audit::list(&*state.db()?, workspace_id.as_deref(), before.as_deref(), limit.unwrap_or(100))
 }
 
 #[tauri::command(async)]

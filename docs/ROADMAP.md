@@ -21,10 +21,12 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Commands parsed and run by Rust without a shell, only inside an open workspace (ADR-0004).
 - Classification: read-only, write, network, destructive, or blocked (shells, privilege
   escalation, system tools, paths outside the workspace).
-- Approval state machine shared by the user and, later, the agent engine; destructive commands
-  confirmed again in a native dialog; configurable auto-run for read-only commands.
+- Terminal panel: commands you type run immediately. Agent commands go through the approval
+  state machine; destructive ones are confirmed again in a native dialog; read-only ones can be
+  set to run automatically.
 - Streaming stdout/stderr, exit codes, timeout and cancellation (whole process tree).
-- Redacted audit log in SQLite (`command_runs`), browsable in the Commands panel.
+- Redacted audit log of agent commands in SQLite (`command_runs`), to be shown in the M5 action
+  log view.
 
 ## M3 — Providers, models and secrets
 - `keyring`-backed secret store; provider CRUD; "test connection".

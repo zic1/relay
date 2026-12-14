@@ -99,7 +99,7 @@ Rules:
 | API keys, tokens | OS credential store (Windows Credential Manager, macOS Keychain, Secret Service) via `keyring` crate | SQLite stores only a `secret_ref` like `relay/provider/<id>` |
 | Providers, models, sessions, messages, action log, settings | SQLite in the app data dir | migrations versioned in Rust |
 | Workspace files | user's disk | accessed only through scoped Rust commands |
-| Command history | SQLite `command_runs` | redacted command, args and output (max 512 KB per run); never environment variables |
+| Agent command log | SQLite `command_runs` | agent commands only; redacted command, args and output (max 512 KB per run); never environment variables |
 | Engine state | isolated `OPENCODE_CONFIG_DIR` under app data | never the user's global OpenCode config |
 
 ## 5. Security model
@@ -110,12 +110,12 @@ Rules:
   not exposed to the WebView.
 - **Commands** (ADR-0004, `src-tauri/src/exec`). Every command, from the user or an agent, goes
   through `CommandService`: parsed without a shell, classified (read / write / network /
-  destructive / blocked), shown verbatim, and executed only after approval. Only read-only
-  commands can be set to run without asking; destructive ones are confirmed again in a native
-  dialog the WebView cannot answer. The WebView approves a pending request *id*, never an argv.
+  destructive / blocked) and shown verbatim. Commands the user types run immediately; agent
+  commands run only after approval, except read-only ones if the user allows that; destructive
+  ones are confirmed again in a native dialog the WebView cannot answer. The WebView approves a pending request *id*, never an argv.
   Engine permission requests (OpenCode's `permission.asked`) will be mapped onto the same
   service: Relay is the single approval authority, and the engine is configured with `ask`.
-- **Command audit log.** `command_runs` records each request's command, working directory,
+- **Command audit log.** `command_runs` records each agent request's command, working directory,
   classification, decision, timestamps, exit code and output, all redacted (`exec::redact`);
   environment variables are never stored.
 - **Action log.** Every tool call, file write, command, approval and rejection is appended to an

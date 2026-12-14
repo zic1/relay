@@ -1,13 +1,17 @@
 //! The approval state machine. Every command, whether typed by the user or requested by an
 //! agent, goes through `request` → (`approve` | `reject`) → run → finished.
 //!
+//! Commands the user types run immediately, like in a terminal, and are not recorded. Agent
+//! commands follow the approval policy and are recorded in the audit log.
+//!
 //! Invariants (tested below):
-//! - Nothing runs unless `gate` returned `RunNow` or the request was approved while pending.
-//! - Blocked requests are recorded and can never be approved.
+//! - An agent command runs only if the policy allows it (read-only, auto mode) or it was
+//!   approved while pending. Only agent commands can be pending.
+//! - Blocked commands never run, whoever asks, and can never be approved.
 //! - Approval only references a request id; the argv executed is the one Rust parsed and
 //!   classified, never something re-supplied by the caller.
 //! - Destructive commands additionally need `confirm` (a native OS dialog in the app).
-//! - Every request, decision and result is written to the audit log, redacted.
+//! - Every agent request, decision and result is written to the audit log, redacted.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -95,6 +99,16 @@ pub struct CommandService {
     inner: Mutex<Inner>,
 }
 
+/// Commands the user types run immediately (they are the user's own action). Agent commands
+/// follow the approval policy. Blocked commands never run, whoever asks.
+fn gate_for(origin: Origin, risk: Risk, policy: &policy::ExecPolicy) -> Gate {
+    match (origin, risk) {
+        (_, Risk::Blocked) => Gate::Deny,
+        (Origin::User, _) => Gate::RunNow,
+        (Origin::Agent, risk) => policy::gate(risk, policy),
+    }
+}
+
 fn now() -> String {
     Utc::now().to_rfc3339()
 }
@@ -147,19 +161,19 @@ impl CommandService {
             output_truncated: false,
         };
 
-        match policy::gate(run.risk, &policy) {
+        match gate_for(run.origin, run.risk, &policy) {
             Gate::Deny => {
                 let t = now();
                 run.decision = Decision::Denied;
                 run.status = RunStatus::Blocked;
                 run.decided_at = Some(t.clone());
                 run.finished_at = Some(t);
-                audit::insert(&*lock(&self.db)?, &run)?;
+                self.audit_insert(&run)?;
                 self.events.updated(&run);
                 Ok(run)
             }
             Gate::Ask => {
-                audit::insert(&*lock(&self.db)?, &run)?;
+                self.audit_insert(&run)?;
                 lock(&self.inner)?.pending.insert(run.id.clone(), Pending { run: run.clone(), parsed, cwd_abs, root });
                 self.events.updated(&run);
                 Ok(run)
@@ -167,7 +181,7 @@ impl CommandService {
             Gate::RunNow => {
                 run.decision = Decision::AutoApproved;
                 run.decided_at = Some(now());
-                audit::insert(&*lock(&self.db)?, &run)?;
+                self.audit_insert(&run)?;
                 self.start(Pending { run, parsed, cwd_abs, root })
             }
         }
@@ -250,6 +264,21 @@ impl CommandService {
         Ok(CommandDetail { run, output })
     }
 
+    /// Only agent commands are recorded: what you type yourself is like a terminal, with no history.
+    fn audit_insert(&self, run: &CommandRun) -> Result<(), AppError> {
+        if run.origin == Origin::Agent {
+            audit::insert(&*lock(&self.db)?, run)?;
+        }
+        Ok(())
+    }
+
+    fn audit_update(&self, run: &CommandRun) -> Result<(), AppError> {
+        if run.origin == Origin::Agent {
+            audit::update(&*lock(&self.db)?, run)?;
+        }
+        Ok(())
+    }
+
     fn take_pending(&self, id: &str) -> Result<Pending, AppError> {
         let mut inner = lock(&self.inner)?;
         if let Some(p) = inner.pending.remove(id) {
@@ -271,7 +300,7 @@ impl CommandService {
         run.status = RunStatus::Rejected;
         run.decided_at = Some(t.clone());
         run.finished_at = Some(t);
-        audit::update(&*lock(&self.db)?, &run)?;
+        self.audit_update(&run)?;
         self.events.updated(&run);
         Ok(run)
     }
@@ -280,7 +309,7 @@ impl CommandService {
         let Pending { mut run, parsed, cwd_abs, root } = pending;
         run.status = RunStatus::Running;
         run.started_at = Some(now());
-        audit::update(&*lock(&self.db)?, &run)?;
+        self.audit_update(&run)?;
 
         let cancel = Arc::new(AtomicBool::new(false));
         let output = Arc::new(Mutex::new(OutputBuffer::default()));
@@ -367,9 +396,11 @@ impl CommandService {
             Err(_) => (Vec::new(), false),
         };
         run.output_truncated = truncated;
-        if let Ok(db) = self.db.lock() {
-            let _ = audit::update(&db, &run);
-            let _ = audit::save_output(&db, &id, &chunks);
+        if run.origin == Origin::Agent {
+            if let Ok(db) = self.db.lock() {
+                let _ = audit::update(&db, &run);
+                let _ = audit::save_output(&db, &id, &chunks);
+            }
         }
         if let Ok(mut inner) = self.inner.lock() {
             inner.active.remove(&id);
@@ -419,10 +450,18 @@ mod tests {
     }
 
     impl Fixture {
+        /// An agent request (the approval tests are about these).
         fn request(&self, line: &str) -> Result<CommandRun, AppError> {
             self.request_with(line, "", None)
         }
         fn request_with(&self, line: &str, cwd: &str, timeout: Option<u64>) -> Result<CommandRun, AppError> {
+            self.request_as(Origin::Agent, line, cwd, timeout)
+        }
+        /// A command typed by the user.
+        fn user(&self, line: &str) -> Result<CommandRun, AppError> {
+            self.request_as(Origin::User, line, "", None)
+        }
+        fn request_as(&self, origin: Origin, line: &str, cwd: &str, timeout: Option<u64>) -> Result<CommandRun, AppError> {
             self.svc.request(RequestInput {
                 workspace_id: "ws1",
                 workspace_name: "test",
@@ -430,7 +469,7 @@ mod tests {
                 command_line: line,
                 cwd,
                 timeout_secs: timeout,
-                origin: Origin::User,
+                origin,
             })
         }
         fn set_policy(&self, read_only: ReadOnlyMode) {
@@ -439,9 +478,17 @@ mod tests {
         fn wait(&self, id: &str) -> CommandDetail {
             let deadline = Instant::now() + Duration::from_secs(60);
             loop {
-                let d = self.svc.detail(id).unwrap();
-                if d.run.status.is_finished() {
-                    return d;
+                match self.svc.detail(id) {
+                    Ok(d) if d.run.status.is_finished() => return d,
+                    Ok(_) => {}
+                    // Finished user commands aren't stored: rebuild from the events.
+                    Err(_) => {
+                        let last = self.events.updates.lock().unwrap().iter().rev().find(|r| r.id == id).cloned();
+                        if let Some(run) = last.filter(|r| r.status.is_finished()) {
+                            let output = self.events.output.lock().unwrap().iter().filter(|e| e.id == id).map(|e| OutputChunk { stream: e.stream, text: e.text.clone() }).collect();
+                            return CommandDetail { run, output };
+                        }
+                    }
                 }
                 assert!(Instant::now() < deadline, "command {id} did not finish");
                 std::thread::sleep(Duration::from_millis(20));
@@ -691,6 +738,47 @@ mod tests {
         }
         assert!(buf.bytes <= MAX_STORED_OUTPUT);
         assert!(buf.truncated);
+    }
+
+    #[test]
+    fn user_commands_run_immediately_without_approval() {
+        let f = fixture();
+        let run = f.user("cargo --relay-no-such-flag").unwrap();
+        assert_eq!(run.decision, Decision::AutoApproved);
+        assert_eq!(run.status, RunStatus::Running);
+        assert!(f.svc.approve(&run.id, NEVER).is_err(), "nothing to approve");
+        let done = f.wait(&run.id);
+        assert_eq!(done.run.status, RunStatus::Failed);
+        assert!(done.output.iter().any(|c| c.stream == Stream::Stderr));
+    }
+
+    #[test]
+    fn user_destructive_commands_skip_confirmation() {
+        let f = fixture();
+        let line = if cfg!(windows) { "cargo clean" } else { "rm -r sub" };
+        let run = f.user(line).unwrap();
+        assert_eq!(run.risk, Risk::Destructive);
+        assert_eq!(run.status, RunStatus::Running);
+        assert_ne!(f.wait(&run.id).run.status, RunStatus::Rejected);
+    }
+
+    #[test]
+    fn user_commands_are_not_recorded() {
+        let f = fixture();
+        let ran = f.user("cargo --version").unwrap();
+        f.wait(&ran.id);
+        let blocked = f.user("cmd /c dir").unwrap();
+        assert_eq!(blocked.status, RunStatus::Blocked, "blocked commands stay blocked for users too");
+        let db = f.db.lock().unwrap();
+        assert!(audit::list(&db, None, None, 10).unwrap().is_empty());
+        assert!(audit::get(&db, &ran.id).is_err());
+    }
+
+    #[test]
+    fn agent_commands_are_recorded() {
+        let f = fixture();
+        let run = f.request("cargo build").unwrap();
+        assert_eq!(f.stored(&run.id).origin, Origin::Agent);
     }
 
     #[test]

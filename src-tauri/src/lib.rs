@@ -49,7 +49,6 @@ pub fn run() {
             commands::exec::command_cancel,
             commands::exec::command_live,
             commands::exec::command_get,
-            commands::exec::command_history,
             commands::exec::exec_policy_get,
             commands::exec::exec_policy_set,
         ])

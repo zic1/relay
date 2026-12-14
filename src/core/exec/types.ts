@@ -92,13 +92,13 @@ export function isLive(status: RunStatus): boolean {
 export interface CommandService {
   preview(workspaceId: WorkspaceId, command: string, cwd: string): Promise<CommandPreview>;
   request(workspaceId: WorkspaceId, command: string, cwd: string, timeoutSecs?: number): Promise<CommandRun>;
-  /** Only ever references a pending request; the argv that runs is the one Rust stored. */
+  /** Agent requests only: commands the user types run immediately. Only ever references a
+   * pending request; the argv that runs is the one Rust stored. */
   approve(id: CommandId): Promise<CommandRun>;
   reject(id: CommandId): Promise<CommandRun>;
   cancel(id: CommandId): Promise<CommandRun>;
   live(): Promise<CommandRun[]>;
   get(id: CommandId): Promise<CommandDetail>;
-  history(workspaceId: WorkspaceId | null, before: string | null, limit: number): Promise<CommandRun[]>;
   getPolicy(): Promise<ExecPolicy>;
   setPolicy(policy: ExecPolicy): Promise<ExecPolicy>;
 }

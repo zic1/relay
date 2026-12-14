@@ -48,6 +48,9 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX command_runs_by_workspace ON command_runs (workspace_id, requested_at DESC);
     CREATE INDEX command_runs_by_time ON command_runs (requested_at DESC);",
+    // 3: commands typed by the user are no longer recorded (they run like a terminal);
+    // only agent commands are audited. Remove user rows written by earlier builds.
+    "DELETE FROM command_runs WHERE origin = 'user';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {
