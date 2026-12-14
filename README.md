@@ -60,9 +60,21 @@ Areas that aren't built yet say so plainly in the app. Relay never shows buttons
 
 ## Installation
 
-There are no prebuilt installers yet, so Relay currently runs from source. It is developed and tested on **Windows 10/11**; macOS and Linux are supported by the stack but not yet tested.
+### Download (Windows)
 
-### 1. Prerequisites
+Grab the latest installer from the [Releases page](https://github.com/zic1/relay/releases/latest):
+
+- **`Relay_<version>_x64-setup.exe`**: recommended; installs for your user account only, without admin rights.
+- **`Relay_<version>_x64_en-US.msi`**: for system-wide or managed installs.
+
+> [!IMPORTANT]
+> The installers are not code-signed yet, so Windows SmartScreen will warn that the publisher is unknown. Choose **More info → Run anyway** if you trust this repository. Each release lists SHA-256 checksums so you can verify your download.
+
+### Build from source
+
+Relay is developed and tested on **Windows 10/11**. macOS and Linux are supported by the stack but have no prebuilt installers and haven't been tested yet, so build from source there.
+
+#### 1. Prerequisites
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -80,7 +92,7 @@ winget install --id OpenJS.NodeJS.LTS
 
 **macOS / Linux** — follow the [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS; WebKitGTK and friends on Linux).
 
-### 2. Run it
+#### 2. Run it
 
 ```bash
 git clone https://github.com/zic1/relay.git
@@ -91,7 +103,7 @@ npm run tauri dev
 
 The first launch compiles the Rust backend and takes a few minutes; later launches start in seconds.
 
-### 3. Build an installer (optional)
+#### 3. Build an installer (optional)
 
 ```bash
 npm run tauri build
