@@ -59,6 +59,7 @@ relay/
 │  │  ├─ conversations/
 │  │  ├─ agent/
 │  │  ├─ review/
+│  │  ├─ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
 │  │  ├─ providers/
 │  │  └─ settings/
 │  ├─ core/                    framework-free domain layer (no React imports)
@@ -156,3 +157,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0002: Relay's model registry + capability flags are authoritative; engines adapt to it.
 - ADR-0003: No router library at the shell level; navigation is typed app state (desktop app, no URLs).
 - ADR-0004: Commands run without a shell through one Rust approval service shared by users and agents.
+- ADR-0005: Relay Office is a dependency-free Canvas 2D view that only consumes agent events; simulated activity is labelled as such.

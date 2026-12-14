@@ -1,4 +1,5 @@
 import {
+  Building2,
   FolderTree,
   GitCompareArrows,
   type LucideIcon,
@@ -8,7 +9,7 @@ import {
   Workflow,
 } from "lucide-react";
 
-export type AreaId = "workspace" | "conversations" | "agent" | "review" | "providers" | "settings";
+export type AreaId = "workspace" | "conversations" | "agent" | "review" | "office" | "providers" | "settings";
 
 export interface AreaDefinition {
   id: AreaId;
@@ -25,6 +26,7 @@ export const AREAS: readonly AreaDefinition[] = [
   { id: "conversations", label: "Conversations", icon: MessagesSquare, shortcutKey: "2", group: "primary" },
   { id: "agent", label: "Agent", icon: Workflow, shortcutKey: "3", group: "primary" },
   { id: "review", label: "Review", icon: GitCompareArrows, shortcutKey: "4", group: "primary" },
+  { id: "office", label: "Office", icon: Building2, shortcutKey: "6", group: "primary" },
   { id: "providers", label: "Providers", icon: PlugZap, shortcutKey: "5", group: "system" },
   { id: "settings", label: "Settings", icon: Settings2, shortcutKey: ",", group: "system" },
 ];

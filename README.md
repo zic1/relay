@@ -44,6 +44,7 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
 | **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
 | **Agent command approval** | When agents arrive (M5), every command they want to run appears in the terminal with what it is, where it runs and how risky it is (read-only, write, network or destructive). It runs only after you approve it, and is kept in a redacted agent log. |
+| **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Until agents arrive (M5) the activity is simulated, and the office says so clearly. |
 
 ### Coming next
 
@@ -132,7 +133,7 @@ Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection
 
 | Shortcut | Action |
 |---|---|
-| <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>5</kbd> | Workspace, Conversations, Agent, Review, Providers |
+| <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>6</kbd> | Workspace, Conversations, Agent, Review, Providers, Office |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the open file |
 | <kbd>Ctrl</kbd>+<kbd>`</kbd> | Show or hide the terminal panel |
@@ -140,6 +141,7 @@ Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection
 | <kbd>F2</kbd> | Rename the selected file or folder |
 | <kbd>Delete</kbd> | Move the selected item to the Recycle Bin / Trash (asks first) |
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> | Confirm / cancel a name you're typing |
+| <kbd>Space</kbd> / <kbd>Esc</kbd> | In the Office: pause or resume / deselect the agent |
 
 On macOS, use <kbd>⌘</kbd> in place of <kbd>Ctrl</kbd>.
 

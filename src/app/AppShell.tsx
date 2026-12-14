@@ -1,6 +1,7 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentArea } from "@/features/agent/AgentArea";
 import { ConversationsArea } from "@/features/conversations/ConversationsArea";
+import { OfficeArea } from "@/features/office/OfficeArea";
 import { ProvidersArea } from "@/features/providers/ProvidersArea";
 import { ReviewArea } from "@/features/review/ReviewArea";
 import { SettingsArea } from "@/features/settings/SettingsArea";
@@ -23,6 +24,8 @@ function renderArea(id: AreaId, appInfo: AppInfoState) {
       return <AgentArea />;
     case "review":
       return <ReviewArea />;
+    case "office":
+      return <OfficeArea />;
     case "providers":
       return <ProvidersArea />;
     case "settings":
@@ -30,7 +33,7 @@ function renderArea(id: AreaId, appInfo: AppInfoState) {
   }
 }
 
-const AREA_ORDER: AreaId[] = ["workspace", "conversations", "agent", "review", "providers", "settings"];
+const AREA_ORDER: AreaId[] = ["workspace", "conversations", "agent", "review", "office", "providers", "settings"];
 
 /** Areas stay mounted while hidden so their state survives switching (ADR-0003). */
 function Areas({ appInfo }: { appInfo: AppInfoState }) {

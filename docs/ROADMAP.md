@@ -46,6 +46,8 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - `OpenCodeEngine` adapter implementing `AgentEngine`; event mapping.
 - Route engine command requests through the M2 approval service (`Origin::Agent`); approval
   UI for edits; action log view.
+- Feed live agent sessions into Relay Office through `relayAgentEventToOffice` (ADR-0005) and
+  turn off its simulated activity for agents that have a real session.
 - Windows-first engine testing (risk R3).
 
 ## M6 — Change review
