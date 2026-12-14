@@ -1,0 +1,46 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use rusqlite::Connection;
+
+use crate::workspace::scope::Scope;
+use crate::workspace::watcher::WorkspaceWatcher;
+use crate::AppError;
+
+pub struct OpenWorkspace {
+    pub scope: Arc<Scope>,
+    _watcher: WorkspaceWatcher,
+}
+
+impl OpenWorkspace {
+    pub fn new(scope: Arc<Scope>, watcher: WorkspaceWatcher) -> Self {
+        Self { scope, _watcher: watcher }
+    }
+}
+
+pub struct AppState {
+    db: Mutex<Connection>,
+    /// Workspaces opened in this run. File commands only work on these.
+    open: Mutex<HashMap<String, OpenWorkspace>>,
+}
+
+impl AppState {
+    pub fn new(db: Connection) -> Self {
+        Self { db: Mutex::new(db), open: Mutex::new(HashMap::new()) }
+    }
+
+    pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {
+        self.db.lock().map_err(|_| AppError::Internal("database lock poisoned".into()))
+    }
+
+    pub fn open_workspaces(&self) -> Result<MutexGuard<'_, HashMap<String, OpenWorkspace>>, AppError> {
+        self.open.lock().map_err(|_| AppError::Internal("workspace lock poisoned".into()))
+    }
+
+    pub fn scope(&self, workspace_id: &str) -> Result<Arc<Scope>, AppError> {
+        self.open_workspaces()?
+            .get(workspace_id)
+            .map(|w| Arc::clone(&w.scope))
+            .ok_or_else(|| AppError::WorkspaceNotOpen(workspace_id.to_string()))
+    }
+}

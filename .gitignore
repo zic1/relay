@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.local
+.env
+.env.*
+!.env.example
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/binaries/
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
