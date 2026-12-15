@@ -114,12 +114,20 @@ export const OfficeCanvas = forwardRef<
       const h = Math.max(1, Math.floor(el.clientHeight * dpr));
       canvas.width = w;
       canvas.height = h;
-      const first = size.current.w === 0;
+      const prev = size.current;
+      const first = prev.w === 0;
+      const c = cam.current;
+      // What the user is looking at now, so a resize keeps it in the middle.
+      const midX = c.x + prev.w / c.scale / 2;
+      const midY = c.y + prev.h / c.scale / 2;
       size.current = { w, h, dpr };
-      if (first || !cam.current.manual) {
-        cam.current.scale = fitScale();
+      if (first || !c.manual) {
+        c.scale = fitScale();
         // Start looking at the studio's desks.
         centerOn(10 * TILE, 12 * TILE, false);
+      } else {
+        c.x = midX - w / c.scale / 2;
+        c.y = midY - h / c.scale / 2;
       }
       clamp();
       dirty.current = true;
