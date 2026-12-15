@@ -1,3 +1,4 @@
+mod chat;
 mod commands;
 mod db;
 mod error;
@@ -22,17 +23,23 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join("relay.db"))?;
             exec::audit::mark_interrupted(&conn)?;
+            chat::store::mark_interrupted(&conn)?;
             let db = Arc::new(Mutex::new(conn));
             let commands = exec::service::CommandService::new(
                 Arc::clone(&db),
                 Arc::new(commands::exec::TauriEvents(app.handle().clone())),
             );
-            let providers = providers::service::ProviderService::new(
+            let providers = Arc::new(providers::service::ProviderService::new(
                 Arc::clone(&db),
                 Arc::new(providers::http::UreqHttp::new()),
                 Arc::new(providers::secrets::KeyringStore),
+            ));
+            let chat = chat::service::ChatService::new(
+                Arc::clone(&db),
+                Arc::clone(&providers),
+                Arc::new(commands::chat::TauriChatEvents(app.handle().clone())),
             );
-            app.manage(state::AppState::new(db, commands, providers));
+            app.manage(state::AppState::new(db, commands, providers, chat));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -72,6 +79,15 @@ pub fn run() {
             commands::providers::model_delete,
             commands::providers::model_defaults_get,
             commands::providers::model_defaults_set,
+            commands::chat::conversation_list,
+            commands::chat::conversation_create,
+            commands::chat::conversation_rename,
+            commands::chat::conversation_set_model,
+            commands::chat::conversation_delete,
+            commands::chat::conversation_messages,
+            commands::chat::chat_send,
+            commands::chat::chat_cancel,
+            commands::chat::chat_retry,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Relay");

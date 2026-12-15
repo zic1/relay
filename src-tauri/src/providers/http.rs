@@ -1,12 +1,19 @@
 //! The one place provider HTTP requests are sent. Behind a trait so adapters can be tested
 //! with canned responses and no network.
 
+use std::io::{BufRead, BufReader, Read};
 use std::time::Duration;
 
 use super::types::{ProviderError, ProviderErrorKind};
 use crate::exec::redact::{redact_text, MASK};
 
 const MAX_BODY_BYTES: u64 = 32 * 1024 * 1024;
+/// A streamed response may be long, but not unbounded.
+const MAX_STREAM_BYTES: u64 = 64 * 1024 * 1024;
+/// Error bodies of a failed stream are read up to this size.
+const MAX_ERROR_BYTES: u64 = 64 * 1024;
+/// One line of a stream (an SSE `data:` line or an NDJSON object).
+const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 300;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,13 +38,43 @@ pub struct HttpResponse {
     pub body: String,
 }
 
+/// How a streamed request ended.
+#[derive(Debug)]
+pub enum StreamEnd {
+    /// The body was read to the end.
+    Finished,
+    /// The line callback asked to stop (cancelled, or the stream said it was done).
+    Stopped,
+    /// A non-2xx status; the (bounded) body is in the response.
+    Status(HttpResponse),
+}
+
 pub trait Http: Send + Sync {
     /// Transport failures only; any HTTP status comes back as a response.
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ProviderError>;
+
+    /// Sends the request and hands each line of a 2xx body to `on_line` as it arrives,
+    /// until it returns `false` or the body ends. The default reads the whole body first,
+    /// which is what test doubles want.
+    fn stream(&self, request: &HttpRequest, on_line: &mut dyn FnMut(&str) -> bool) -> Result<StreamEnd, ProviderError> {
+        let response = self.send(request)?;
+        if !(200..300).contains(&response.status) {
+            return Ok(StreamEnd::Status(response));
+        }
+        for line in response.body.lines() {
+            if !on_line(line) {
+                return Ok(StreamEnd::Stopped);
+            }
+        }
+        Ok(StreamEnd::Finished)
+    }
 }
 
 pub struct UreqHttp {
     agent: ureq::Agent,
+    /// No overall deadline: a long answer may take minutes. Instead each read must make
+    /// progress, and the first byte must arrive, within generous limits.
+    streaming: ureq::Agent,
 }
 
 impl UreqHttp {
@@ -52,31 +89,48 @@ impl UreqHttp {
             .user_agent(concat!("Relay/", env!("CARGO_PKG_VERSION")))
             .build()
             .new_agent();
-        Self { agent }
+        let streaming = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(10)))
+            // Local servers may load a model before answering; reasoning models may think first.
+            .timeout_recv_response(Some(Duration::from_secs(300)))
+            .timeout_per_read(Some(Duration::from_secs(300)))
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .user_agent(concat!("Relay/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent();
+        Self { agent, streaming }
     }
+}
+
+fn call(agent: &ureq::Agent, request: &HttpRequest) -> Result<ureq::http::Response<ureq::Body>, ProviderError> {
+    let result = match request.method {
+        Method::Get => {
+            let mut builder = agent.get(&request.url);
+            for (name, value) in &request.headers {
+                builder = builder.header(name, value);
+            }
+            builder.call()
+        }
+        Method::Post => {
+            let mut builder = agent.post(&request.url).header("content-type", "application/json");
+            for (name, value) in &request.headers {
+                builder = builder.header(name, value);
+            }
+            builder.send(request.body.as_deref().unwrap_or("{}"))
+        }
+    };
+    result.map_err(|err| ProviderError::new(ProviderErrorKind::Network, scrub(&format!("Couldn't reach the provider: {err}"), None)))
+}
+
+fn read_error() -> impl Fn(std::io::Error) -> ProviderError {
+    |err| ProviderError::new(ProviderErrorKind::Network, scrub(&format!("Couldn't read the response: {err}"), None))
 }
 
 impl Http for UreqHttp {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ProviderError> {
-        let result = match request.method {
-            Method::Get => {
-                let mut builder = self.agent.get(&request.url);
-                for (name, value) in &request.headers {
-                    builder = builder.header(name, value);
-                }
-                builder.call()
-            }
-            Method::Post => {
-                let mut builder = self.agent.post(&request.url).header("content-type", "application/json");
-                for (name, value) in &request.headers {
-                    builder = builder.header(name, value);
-                }
-                builder.send(request.body.as_deref().unwrap_or("{}"))
-            }
-        };
-        let mut response = result.map_err(|err| {
-            ProviderError::new(ProviderErrorKind::Network, scrub(&format!("Couldn't reach the provider: {err}"), None))
-        })?;
+        let mut response = call(&self.agent, request)?;
         let status = response.status().as_u16();
         let retry_after =
             response.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(|v| v.to_string());
@@ -84,6 +138,38 @@ impl Http for UreqHttp {
             ProviderError::new(ProviderErrorKind::Network, scrub(&format!("Couldn't read the response: {err}"), None))
         })?;
         Ok(HttpResponse { status, retry_after, body })
+    }
+
+    fn stream(&self, request: &HttpRequest, on_line: &mut dyn FnMut(&str) -> bool) -> Result<StreamEnd, ProviderError> {
+        let mut response = call(&self.streaming, request)?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            let retry_after =
+                response.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(|v| v.to_string());
+            let body = response
+                .body_mut()
+                .with_config()
+                .limit(MAX_ERROR_BYTES)
+                .read_to_string()
+                .unwrap_or_default();
+            return Ok(StreamEnd::Status(HttpResponse { status, retry_after, body }));
+        }
+        let mut reader = BufReader::new(response.into_body().into_with_config().limit(MAX_STREAM_BYTES).reader());
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            let n = (&mut reader).take(MAX_LINE_BYTES as u64 + 1).read_until(b'\n', &mut buf).map_err(read_error())?;
+            if n == 0 {
+                return Ok(StreamEnd::Finished);
+            }
+            if buf.len() > MAX_LINE_BYTES {
+                return Err(ProviderError::new(ProviderErrorKind::Unsupported, "The provider sent a line too long to read."));
+            }
+            let line = String::from_utf8_lossy(&buf);
+            if !on_line(line.trim_end_matches(['\r', '\n'])) {
+                return Ok(StreamEnd::Stopped);
+            }
+        }
     }
 }
 

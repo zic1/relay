@@ -40,11 +40,15 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Default chat, agent and utility models; the agent model must be able to call tools.
 - Chat requests through the adapters arrive with M4.
 
-## M4 — Conversations
-- Sessions + messages persisted in SQLite.
-- Streaming chat through Rust (events to WebView), cancel, retry.
-- Project context: explicit file attachments first; repo map later.
-- Markdown + code rendering, model picker honoring capabilities.
+## M4 — Conversations (done)
+- Conversations per workspace, with messages and attachment snapshots in SQLite.
+- Chat through Rust per protocol (Anthropic, OpenAI-compatible, Gemini, Ollama), streamed as
+  numbered delta events to the WebView; stop (keeps partial text), retry the last answer.
+  Models without streaming answer in one piece. Text only: no tools or images yet.
+- Project context: files attached explicitly from the workspace (text, ≤ 256 KB each, ≤ 1 MB
+  per message), read through the workspace scope and sent only to the conversation's model.
+  Secret-looking file names are flagged before sending. A repo map comes later.
+- Dependency-free Markdown rendering (React elements only), per-conversation model picker.
 
 ## M5 — Agent mode (OpenCode)
 - Sidecar fetch/verify script, `externalBin` bundling, `agent_host` supervisor.

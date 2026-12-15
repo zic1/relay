@@ -126,7 +126,7 @@ pub enum ProviderErrorKind {
 }
 
 /// A failure talking to a provider. The message is redacted before it is built.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderError {
     pub kind: ProviderErrorKind,

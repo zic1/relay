@@ -76,6 +76,23 @@ impl ProviderService {
         }
     }
 
+    pub fn http(&self) -> &dyn Http {
+        self.http.as_ref()
+    }
+
+    /// The provider's configuration and key, for a chat request. Fails if it is turned off.
+    pub fn chat_target(&self, id: &str) -> Result<(ProviderConfig, Option<String>), ProviderError> {
+        let provider = store::get_provider(&*self.db().map_err(internal)?, id).map_err(internal)?;
+        if !provider.enabled {
+            return Err(ProviderError::new(
+                ProviderErrorKind::InvalidRequest,
+                format!("{} is turned off. Turn it on in Providers.", provider.name),
+            ));
+        }
+        let key = self.key_for(&provider)?;
+        Ok((provider, key))
+    }
+
     fn discover(&self, id: &str, detailed: bool) -> Result<(Vec<DiscoveredModel>, u64), ProviderError> {
         let provider = store::get_provider(&*self.db().map_err(internal)?, id).map_err(internal)?;
         let key = self.key_for(&provider)?;

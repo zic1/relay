@@ -110,7 +110,15 @@ export interface TokenUsage {
   cacheWriteTokens?: number;
 }
 
-export type StopReason = "end" | "max-tokens" | "tool-use" | "stop-sequence" | "cancelled" | "error";
+export type StopReason =
+  | "end"
+  | "max-tokens"
+  | "tool-use"
+  | "stop-sequence"
+  /** The provider declined to answer (safety filter, refusal). */
+  | "refusal"
+  | "cancelled"
+  | "error";
 
 /** Normalized stream events. Non-streaming models emit one `text-delta` and `done`. */
 export type ChatStreamEvent =

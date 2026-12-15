@@ -30,7 +30,7 @@ impl Target<'_> {
 
     /// The base URL with a version or API suffix the user may have pasted removed,
     /// for protocols whose paths Relay builds itself.
-    fn root(&self) -> &str {
+    pub fn root(&self) -> &str {
         let base = self.base_url.trim_end_matches('/');
         let suffixes: &[&str] = match self.protocol {
             Protocol::Anthropic => &["/v1"],
@@ -42,7 +42,9 @@ impl Target<'_> {
     }
 }
 
-fn send(http: &dyn Http, t: &Target, method: Method, url: String, body: Option<Value>) -> Result<Value, ProviderError> {
+/// Builds a request with the provider's auth headers, enforcing the key transport rule:
+/// keys only go over HTTPS or to this computer, and only in headers.
+pub fn build_request(t: &Target, method: Method, url: String, body: Option<Value>) -> Result<HttpRequest, ProviderError> {
     if t.key.is_none() && t.key_required() {
         return Err(ProviderError::new(ProviderErrorKind::Auth, "No API key is saved for this provider."));
     }
@@ -72,7 +74,11 @@ fn send(http: &dyn Http, t: &Target, method: Method, url: String, body: Option<V
             }
         }
     }
-    let request = HttpRequest { method, url, headers, body: body.map(|b| b.to_string()) };
+    Ok(HttpRequest { method, url, headers, body: body.map(|b| b.to_string()) })
+}
+
+fn send(http: &dyn Http, t: &Target, method: Method, url: String, body: Option<Value>) -> Result<Value, ProviderError> {
+    let request = build_request(t, method, url, body)?;
     let response = http.send(&request)?;
     json_body(&response, t.key)
 }

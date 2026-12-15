@@ -75,6 +75,44 @@ const MIGRATIONS: &[&str] = &[
         manual            INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (provider_id, model_id)
     );",
+    // 5: conversations. workspace_id has no foreign key, like command_runs, so history isn't
+    // silently deleted when a workspace is removed from the list. Attachments keep the exact
+    // text that was sent to the provider.
+    "CREATE TABLE conversations (
+        id           TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        provider_id  TEXT,
+        model_id     TEXT,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL
+    );
+    CREATE INDEX conversations_by_workspace ON conversations (workspace_id, updated_at);
+    CREATE TABLE messages (
+        id              TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+        seq             INTEGER NOT NULL,
+        role            TEXT NOT NULL,
+        content         TEXT NOT NULL DEFAULT '',
+        reasoning       TEXT NOT NULL DEFAULT '',
+        status          TEXT NOT NULL,
+        provider_id     TEXT,
+        model_id        TEXT,
+        usage_json      TEXT,
+        stop_reason     TEXT,
+        error_json      TEXT,
+        created_at      TEXT NOT NULL,
+        UNIQUE (conversation_id, seq)
+    );
+    CREATE TABLE message_attachments (
+        message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+        position   INTEGER NOT NULL,
+        path       TEXT NOT NULL,
+        sha256     TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        text       TEXT NOT NULL,
+        PRIMARY KEY (message_id, position)
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {

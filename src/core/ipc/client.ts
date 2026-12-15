@@ -1,6 +1,15 @@
 import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  ChatDeltaEvent,
+  Conversation,
+  ConversationId,
+  ConversationService,
+  Message,
+  MessageId,
+  SendResult,
+} from "../conversations/types";
+import type {
   CommandDetail,
   CommandId,
   CommandOutputEvent,
@@ -9,7 +18,7 @@ import type {
   CommandService,
   ExecPolicy,
 } from "../exec/types";
-import type { ModelCapabilities, ModelDescriptor, ModelId } from "../models/types";
+import type { ModelCapabilities, ModelDescriptor, ModelId, ModelRef } from "../models/types";
 import type {
   DefaultModels,
   ProviderConfig,
@@ -98,6 +107,18 @@ interface Commands {
   model_delete: { args: { providerId: ProviderId; modelId: ModelId }; result: null };
   model_defaults_get: { args: Record<string, never>; result: DefaultModels };
   model_defaults_set: { args: { defaults: DefaultModels }; result: DefaultModels };
+  conversation_list: { args: Ws; result: Conversation[] };
+  conversation_create: { args: Ws & { model: ModelRef | null }; result: Conversation };
+  conversation_rename: { args: { id: ConversationId; title: string }; result: Conversation };
+  conversation_set_model: { args: { id: ConversationId; model: ModelRef }; result: Conversation };
+  conversation_delete: { args: { id: ConversationId }; result: null };
+  conversation_messages: { args: { id: ConversationId }; result: Message[] };
+  chat_send: {
+    args: { conversationId: ConversationId; text: string; attachments: WorkspacePath[] };
+    result: SendResult;
+  };
+  chat_cancel: { args: { messageId: MessageId }; result: Message };
+  chat_retry: { args: { messageId: MessageId }; result: Message };
 }
 
 function ensureTauri() {
@@ -169,6 +190,30 @@ const providers: ProviderService = {
   setDefaults: (defaults) => invoke("model_defaults_set", { defaults }),
 };
 
+/** Must match EVENT_DELTA / EVENT_MESSAGE in src-tauri/src/commands/chat.rs. */
+const CHAT_DELTA_EVENT = "chat-delta";
+const CHAT_MESSAGE_EVENT = "chat-message";
+
+const conversations: ConversationService = {
+  list: (workspaceId) => invoke("conversation_list", { workspaceId }),
+  create: (workspaceId, model) => invoke("conversation_create", { workspaceId, model }),
+  rename: (id, title) => invoke("conversation_rename", { id, title }),
+  setModel: (id, model) => invoke("conversation_set_model", { id, model }),
+  delete: async (id) => void (await invoke("conversation_delete", { id })),
+  messages: (id) => invoke("conversation_messages", { id }),
+  send: (conversationId, text, attachments) => invoke("chat_send", { conversationId, text, attachments }),
+  cancel: (messageId) => invoke("chat_cancel", { messageId }),
+  retry: (messageId) => invoke("chat_retry", { messageId }),
+  onDelta: async (handler) => {
+    ensureTauri();
+    return listen<ChatDeltaEvent>(CHAT_DELTA_EVENT, (e) => handler(e.payload));
+  },
+  onMessage: async (handler) => {
+    ensureTauri();
+    return listen<Message>(CHAT_MESSAGE_EVENT, (e) => handler(e.payload));
+  },
+};
+
 /** Must match EVENT_UPDATED / EVENT_OUTPUT in src-tauri/src/commands/exec.rs. */
 const COMMAND_UPDATED_EVENT = "command-updated";
 const COMMAND_OUTPUT_EVENT = "command-output";
@@ -183,6 +228,7 @@ export const ipc = {
   files,
   commands,
   providers,
+  conversations,
   onFsChanged: async (handler: (event: FsChangedEvent) => void): Promise<() => void> => {
     ensureTauri();
     return listen<FsChangedEvent>(FS_CHANGED_EVENT, (e) => handler(e.payload));

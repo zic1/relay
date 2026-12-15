@@ -44,6 +44,7 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
 | **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
 | **Providers and models** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama or any OpenAI-compatible endpoint. Test the connection, fetch the model list with what each model can do, add models by hand, correct capabilities, and pick default models for chat, agents and small tasks. API keys go straight to your operating system's credential store and can be replaced or removed, never read back. |
+| **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written, and you can stop one or try it again. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
 | **Agent command approval** | When agents arrive (M5), every command they want to run appears in the terminal with what it is, where it runs and how risky it is (read-only, write, network or destructive). It runs only after you approve it, and is kept in a redacted agent log. |
 | **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Until agents arrive (M5) the activity is simulated, and the office says so clearly. |
 
@@ -166,7 +167,7 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M1** | Workspaces, scoped file access, explorer, editor | ✅ Done |
 | **M2** | Command execution: terminal, agent approvals, timeouts and an audit log | ✅ Done |
 | **M3** | Providers and models, keychain-backed API keys | ✅ Done |
-| **M4** | Conversations: streaming chat with project context | Planned |
+| **M4** | Conversations: streaming chat with project context | ✅ Done |
 | **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | Planned |
 | **M6** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
 | **M7** | Interactive terminal and a full code editor | Planned |
