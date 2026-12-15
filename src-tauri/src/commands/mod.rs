@@ -2,4 +2,5 @@
 
 pub mod app;
 pub mod exec;
+pub mod providers;
 pub mod workspace;

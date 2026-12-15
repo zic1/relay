@@ -30,6 +30,10 @@ notify-debouncer-full = "0.8.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+# OS credential store for provider API keys (Credential Manager, Keychain, Secret Service).
+keyring = "4.2.0"
+# Blocking HTTP client for provider APIs (rustls TLS, no async runtime of its own).
+ureq = "3.6.0"
 
 [profile.release]
 codegen-units = 1

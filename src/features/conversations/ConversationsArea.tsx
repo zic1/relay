@@ -9,7 +9,7 @@ export function ConversationsArea() {
       <NotYetAvailable
         icon={area.icon}
         title="Conversations"
-        milestone="M3"
+        milestone="M4"
         description="Chat with any connected model about your project. History is stored locally."
         planned={[
           "Multiple sessions per workspace, persisted locally",

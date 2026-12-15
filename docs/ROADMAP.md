@@ -28,12 +28,17 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Redacted audit log of agent commands in SQLite (`command_runs`), to be shown in the M5 action
   log view.
 
-## M3 — Providers, models and secrets
-- `keyring`-backed secret store; provider CRUD; "test connection".
-- Provider adapters in Rust: Anthropic, OpenAI-compatible (covers OpenAI, DeepSeek,
-  OpenRouter, custom), Gemini, Ollama.
-- Model discovery where the API supports it + manual registration with capability flags.
-- Default model settings.
+## M3 — Providers, models and secrets (done)
+- API keys in the OS credential store via `keyring`, write-only from the WebView (ADR-0006).
+- Provider CRUD, enable/disable, "test connection"; presets for Anthropic, OpenAI, Gemini,
+  DeepSeek, OpenRouter, Ollama and custom endpoints.
+- Discovery adapters in Rust per protocol: Anthropic, OpenAI-compatible (covers OpenAI,
+  DeepSeek, OpenRouter, local servers), Gemini, Ollama. Keys only over HTTPS or to loopback,
+  no redirects, redacted errors.
+- Model discovery with capabilities where the API reports them, a small built-in table
+  otherwise; manual registration and per-model capability overrides (ADR-0002).
+- Default chat, agent and utility models; the agent model must be able to call tools.
+- Chat requests through the adapters arrive with M4.
 
 ## M4 — Conversations
 - Sessions + messages persisted in SQLite.

@@ -1,4 +1,4 @@
-import type { ModelDescriptor, ModelId, ModelRef } from "../models/types";
+import type { ModelCapabilities, ModelDescriptor, ModelId, ModelRef } from "../models/types";
 
 export type ProviderId = string & { readonly __brand: "ProviderId" };
 
@@ -39,10 +39,19 @@ export interface ProviderConfig {
   createdAt: string;
 }
 
+/** What the form sends to create or edit a provider. The API key is sent separately. */
+export interface ProviderInput {
+  name: string;
+  preset: ProviderPreset;
+  protocol: ProviderProtocol;
+  baseUrl: string;
+  headers: Record<string, string>;
+}
+
 export type ProviderStatus =
   | { state: "unchecked" }
   | { state: "checking" }
-  | { state: "ok"; checkedAt: string; latencyMs: number }
+  | { state: "ok"; checkedAt: string; latencyMs: number; modelCount: number }
   | { state: "error"; checkedAt: string; error: ProviderError };
 
 export type ProviderErrorKind =
@@ -129,6 +138,31 @@ export interface DefaultModels {
   agent: ModelRef | null;
   /** Cheap model for titles, summaries, commit messages. */
   utility: ModelRef | null;
+}
+
+/**
+ * Provider configuration and model registry, backed by Rust (src-tauri/src/providers).
+ * API keys can be saved or removed here but never read back.
+ */
+export interface ProviderService {
+  list(): Promise<ProviderConfig[]>;
+  create(input: ProviderInput, apiKey: string | null): Promise<ProviderConfig>;
+  update(id: ProviderId, input: ProviderInput): Promise<ProviderConfig>;
+  setEnabled(id: ProviderId, enabled: boolean): Promise<ProviderConfig>;
+  setKey(id: ProviderId, apiKey: string): Promise<ProviderConfig>;
+  removeKey(id: ProviderId): Promise<ProviderConfig>;
+  delete(id: ProviderId): Promise<void>;
+  /** Lists models to check the endpoint and key. Stores nothing. */
+  test(id: ProviderId): Promise<Exclude<ProviderStatus, { state: "unchecked" } | { state: "checking" }>>;
+  listModels(): Promise<ModelDescriptor[]>;
+  /** Discovers the provider's models and stores them; manual models and overrides are kept. */
+  refreshModels(id: ProviderId): Promise<ModelDescriptor[]>;
+  addModel(id: ProviderId, modelId: string, displayName: string, capabilities: ModelCapabilities): Promise<ModelDescriptor>;
+  /** `null` removes the user's override. */
+  setCapabilities(id: ProviderId, modelId: ModelId, capabilities: ModelCapabilities | null): Promise<ModelDescriptor>;
+  deleteModel(id: ProviderId, modelId: ModelId): Promise<void>;
+  getDefaults(): Promise<DefaultModels>;
+  setDefaults(defaults: DefaultModels): Promise<DefaultModels>;
 }
 
 export type { ModelId };

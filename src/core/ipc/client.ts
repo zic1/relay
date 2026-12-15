@@ -9,6 +9,15 @@ import type {
   CommandService,
   ExecPolicy,
 } from "../exec/types";
+import type { ModelCapabilities, ModelDescriptor, ModelId } from "../models/types";
+import type {
+  DefaultModels,
+  ProviderConfig,
+  ProviderId,
+  ProviderInput,
+  ProviderService,
+  ProviderStatus,
+} from "../providers/types";
 import type {
   FileContent,
   FileEntry,
@@ -65,6 +74,30 @@ interface Commands {
   command_get: { args: { id: CommandId }; result: CommandDetail };
   exec_policy_get: { args: Record<string, never>; result: ExecPolicy };
   exec_policy_set: { args: { policy: ExecPolicy }; result: ExecPolicy };
+  provider_list: { args: Record<string, never>; result: ProviderConfig[] };
+  provider_create: { args: { input: ProviderInput; apiKey: string | null }; result: ProviderConfig };
+  provider_update: { args: { id: ProviderId; input: ProviderInput }; result: ProviderConfig };
+  provider_set_enabled: { args: { id: ProviderId; enabled: boolean }; result: ProviderConfig };
+  provider_set_key: { args: { id: ProviderId; apiKey: string }; result: ProviderConfig };
+  provider_remove_key: { args: { id: ProviderId }; result: ProviderConfig };
+  provider_delete: { args: { id: ProviderId }; result: null };
+  provider_test: {
+    args: { id: ProviderId };
+    result: Exclude<ProviderStatus, { state: "unchecked" } | { state: "checking" }>;
+  };
+  models_list: { args: Record<string, never>; result: ModelDescriptor[] };
+  models_refresh: { args: { providerId: ProviderId }; result: ModelDescriptor[] };
+  model_add: {
+    args: { providerId: ProviderId; modelId: string; displayName: string; capabilities: ModelCapabilities };
+    result: ModelDescriptor;
+  };
+  model_set_capabilities: {
+    args: { providerId: ProviderId; modelId: ModelId; capabilities: ModelCapabilities | null };
+    result: ModelDescriptor;
+  };
+  model_delete: { args: { providerId: ProviderId; modelId: ModelId }; result: null };
+  model_defaults_get: { args: Record<string, never>; result: DefaultModels };
+  model_defaults_set: { args: { defaults: DefaultModels }; result: DefaultModels };
 }
 
 function ensureTauri() {
@@ -116,6 +149,26 @@ const commands: CommandService = {
   setPolicy: (policy) => invoke("exec_policy_set", { policy }),
 };
 
+const providers: ProviderService = {
+  list: () => invoke("provider_list", {}),
+  create: (input, apiKey) => invoke("provider_create", { input, apiKey }),
+  update: (id, input) => invoke("provider_update", { id, input }),
+  setEnabled: (id, enabled) => invoke("provider_set_enabled", { id, enabled }),
+  setKey: (id, apiKey) => invoke("provider_set_key", { id, apiKey }),
+  removeKey: (id) => invoke("provider_remove_key", { id }),
+  delete: async (id) => void (await invoke("provider_delete", { id })),
+  test: (id) => invoke("provider_test", { id }),
+  listModels: () => invoke("models_list", {}),
+  refreshModels: (providerId) => invoke("models_refresh", { providerId }),
+  addModel: (providerId, modelId, displayName, capabilities) =>
+    invoke("model_add", { providerId, modelId, displayName, capabilities }),
+  setCapabilities: (providerId, modelId, capabilities) =>
+    invoke("model_set_capabilities", { providerId, modelId, capabilities }),
+  deleteModel: async (providerId, modelId) => void (await invoke("model_delete", { providerId, modelId })),
+  getDefaults: () => invoke("model_defaults_get", {}),
+  setDefaults: (defaults) => invoke("model_defaults_set", { defaults }),
+};
+
 /** Must match EVENT_UPDATED / EVENT_OUTPUT in src-tauri/src/commands/exec.rs. */
 const COMMAND_UPDATED_EVENT = "command-updated";
 const COMMAND_OUTPUT_EVENT = "command-output";
@@ -129,6 +182,7 @@ export const ipc = {
   workspaces,
   files,
   commands,
+  providers,
   onFsChanged: async (handler: (event: FsChangedEvent) => void): Promise<() => void> => {
     ensureTauri();
     return listen<FsChangedEvent>(FS_CHANGED_EVENT, (e) => handler(e.payload));

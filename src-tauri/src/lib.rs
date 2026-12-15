@@ -2,6 +2,7 @@ mod commands;
 mod db;
 mod error;
 mod exec;
+mod providers;
 mod state;
 mod workspace;
 
@@ -26,7 +27,12 @@ pub fn run() {
                 Arc::clone(&db),
                 Arc::new(commands::exec::TauriEvents(app.handle().clone())),
             );
-            app.manage(state::AppState::new(db, commands));
+            let providers = providers::service::ProviderService::new(
+                Arc::clone(&db),
+                Arc::new(providers::http::UreqHttp::new()),
+                Arc::new(providers::secrets::KeyringStore),
+            );
+            app.manage(state::AppState::new(db, commands, providers));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,6 +57,21 @@ pub fn run() {
             commands::exec::command_get,
             commands::exec::exec_policy_get,
             commands::exec::exec_policy_set,
+            commands::providers::provider_list,
+            commands::providers::provider_create,
+            commands::providers::provider_update,
+            commands::providers::provider_set_enabled,
+            commands::providers::provider_set_key,
+            commands::providers::provider_remove_key,
+            commands::providers::provider_delete,
+            commands::providers::provider_test,
+            commands::providers::models_list,
+            commands::providers::models_refresh,
+            commands::providers::model_add,
+            commands::providers::model_set_capabilities,
+            commands::providers::model_delete,
+            commands::providers::model_defaults_get,
+            commands::providers::model_defaults_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Relay");

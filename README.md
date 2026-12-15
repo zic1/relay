@@ -43,6 +43,7 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Conflict-safe saves** | If a file changes on disk while you're editing it, Relay stops and lets you discard your edits or overwrite, instead of silently clobbering either version. |
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
 | **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
+| **Providers and models** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama or any OpenAI-compatible endpoint. Test the connection, fetch the model list with what each model can do, add models by hand, correct capabilities, and pick default models for chat, agents and small tasks. API keys go straight to your operating system's credential store and can be replaced or removed, never read back. |
 | **Agent command approval** | When agents arrive (M5), every command they want to run appears in the terminal with what it is, where it runs and how risky it is (read-only, write, network or destructive). It runs only after you approve it, and is kept in a redacted agent log. |
 | **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Until agents arrive (M5) the activity is simulated, and the office says so clearly. |
 
@@ -152,7 +153,7 @@ Relay is designed so a mistake, a misbehaving model or a compromised web page ca
 - **Explicit workspaces.** The UI can't send absolute paths at all. A folder becomes accessible only when you pick it in the native dialog.
 - **Scoped paths, checked in Rust.** Every path is resolved (symlinks included) and must stay inside the workspace root. `..`, drive letters and Windows alternate data streams are rejected outright.
 - **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
-- **Secrets in the OS keychain** *(with providers, M3)*. API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database.
+- **Secrets in the OS keychain.** API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database, logs or the UI. Relay sends a key only over HTTPS (or to a server on your own computer), never follows redirects with it, and scrubs it from error messages.
 - **No shell, approved agent commands.** Commands run without a shell, only inside the open workspace. Commands you type run right away; anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
 
 The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [decision records](docs/adr/).
@@ -164,7 +165,7 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M0** | App shell, navigation, architecture and interfaces | ✅ Done |
 | **M1** | Workspaces, scoped file access, explorer, editor | ✅ Done |
 | **M2** | Command execution: terminal, agent approvals, timeouts and an audit log | ✅ Done |
-| **M3** | Providers and models, keychain-backed API keys | Planned |
+| **M3** | Providers and models, keychain-backed API keys | ✅ Done |
 | **M4** | Conversations: streaming chat with project context | Planned |
 | **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | Planned |
 | **M6** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |

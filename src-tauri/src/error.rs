@@ -26,6 +26,15 @@ pub enum AppError {
     /// The command line can't be run as given (shell syntax, unclosed quote…).
     #[error("invalid command: {0}")]
     InvalidCommand(String),
+    /// A form value the backend refuses (bad URL, empty name…).
+    #[error("{0}")]
+    InvalidInput(String),
+    /// The OS credential store failed (locked keychain, no Secret Service…).
+    #[error("credential store: {0}")]
+    CredentialStore(String),
+    /// A model provider request failed. The message is redacted.
+    #[error("{0}")]
+    Provider(String),
     #[error("i/o error: {0}")]
     Io(String),
     #[error("database error: {0}")]

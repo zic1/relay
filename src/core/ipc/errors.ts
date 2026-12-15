@@ -8,6 +8,9 @@ export type AppErrorKind =
   | "already-exists"
   | "conflict"
   | "invalid-command"
+  | "invalid-input"
+  | "credential-store"
+  | "provider"
   | "io"
   | "database"
   | "internal";

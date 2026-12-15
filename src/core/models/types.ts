@@ -36,6 +36,8 @@ export interface ModelDescriptor extends ModelRef {
   capabilities: ModelCapabilities;
   /** Where each capability value came from, for UI explanations. */
   capabilitySource: CapabilitySource;
+  /** What the provider (or the built-in table) reported, so a user override can be reset. */
+  detected: ModelCapabilities | null;
   /** Price per million tokens in USD, if known. Used for usage estimates only. */
   pricing: { inputPerMTok: number; outputPerMTok: number } | null;
   /** Registered by hand rather than discovered from the provider. */

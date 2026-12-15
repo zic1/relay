@@ -9,7 +9,7 @@ export function AgentArea() {
       <NotYetAvailable
         icon={area.icon}
         title="Agent mode"
-        milestone="M4"
+        milestone="M5"
         description="Let a tool-capable model read, edit and test your project. You approve every command and edit before it runs."
         planned={[
           "Powered by the OpenCode engine, running locally under Relay's control",

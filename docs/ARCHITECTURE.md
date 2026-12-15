@@ -1,4 +1,4 @@
-# Relay — Architecture
+# Relay â€” Architecture
 
 Status: foundation (Milestone 0). This document is the source of truth for structural
 decisions. Decisions with lasting consequences are recorded as ADRs in `docs/adr/`.
@@ -17,25 +17,25 @@ decisions. Decisions with lasting consequences are recorded as ADRs in `docs/adr
 ## 2. Process model
 
 ```
-┌──────────────────────────── Relay (Tauri 2 process) ─────────────────────────────┐
-│                                                                                  │
-│  WebView (React)                         Rust core                               │
-│  ─────────────────                       ─────────────────────────────────────   │
-│  features/*  (views)                     commands/   typed IPC surface           │
-│     │                                    workspace/  scoped FS, watcher, git     │
-│     ▼                                    secrets/    OS keychain (keyring)       │
-│  core/*  (domain, interfaces)            db/         SQLite (rusqlite + migrations)│
-│     │                                    terminal/   PTY sessions (portable-pty) │
-│     ▼                                    exec/       commands, approvals, audit  │
-│  core/ipc  ── invoke / events ─────────► agent_host/ supervises engine sidecar   │
-│                                                 │                                │
-└─────────────────────────────────────────────────┼────────────────────────────────┘
-                                                  │ spawn, 127.0.0.1, random password,
-                                                  │ isolated OPENCODE_CONFIG_DIR,
-                                                  │ provider keys injected via env
-                                                  ▼
+â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Relay (Tauri 2 process) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+â”‚                                                                                  â”‚
+â”‚  WebView (React)                         Rust core                               â”‚
+â”‚  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€                       â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€   â”‚
+â”‚  features/*  (views)                     commands/   typed IPC surface           â”‚
+â”‚     â”‚                                    workspace/  scoped FS, watcher, git     â”‚
+â”‚     â–¼                                    secrets/    OS keychain (keyring)       â”‚
+â”‚  core/*  (domain, interfaces)            db/         SQLite (rusqlite + migrations)â”‚
+â”‚     â”‚                                    terminal/   PTY sessions (portable-pty) â”‚
+â”‚     â–¼                                    exec/       commands, approvals, audit  â”‚
+â”‚  core/ipc  â”€â”€ invoke / events â”€â”€â”€â”€â”€â”€â”€â”€â”€â–º agent_host/ supervises engine sidecar   â”‚
+â”‚                                                 â”‚                                â”‚
+â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                                                  â”‚ spawn, 127.0.0.1, random password,
+                                                  â”‚ isolated OPENCODE_CONFIG_DIR,
+                                                  â”‚ provider keys injected via env
+                                                  â–¼
                                     OpenCode server (sidecar binary)
-                                    → talks to the provider the user chose
+                                    â†’ talks to the provider the user chose
 ```
 
 **Why Rust owns the sidecar:** the engine needs provider credentials. Only Rust can read the
@@ -47,43 +47,44 @@ Rust (proxied requests + forwarded event stream), so the password and keys never
 
 ```
 relay/
-├─ docs/
-│  ├─ ARCHITECTURE.md          this file
-│  ├─ ROADMAP.md               milestones
-│  └─ adr/                     architecture decision records
-├─ src/                        WebView (React + TS)
-│  ├─ main.tsx                 entry
-│  ├─ app/                     shell: layout, navigation, global shortcuts
-│  ├─ features/                one folder per product area (views + feature hooks)
-│  │  ├─ workspace/
-│  │  ├─ conversations/
-│  │  ├─ agent/
-│  │  ├─ review/
-│  │  ├─ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
-│  │  ├─ providers/
-│  │  └─ settings/
-│  ├─ core/                    framework-free domain layer (no React imports)
-│  │  ├─ models/               model descriptors + capabilities
-│  │  ├─ providers/            provider kinds, config, ProviderAdapter interface
-│  │  ├─ agent/                AgentEngine / AgentSession interfaces, action log
-│  │  ├─ workspace/            workspace, file tree, change set types
-│  │  └─ ipc/                  typed wrappers around Tauri invoke/events
-│  ├─ components/ui/           shadcn/ui primitives (owned source, restyled)
-│  ├─ lib/                     small utilities
-│  └─ styles/                  Tailwind entry + design tokens
-├─ src-tauri/                  Rust core
-│  ├─ src/
-│  │  ├─ lib.rs                builder, plugin + command registration
-│  │  ├─ error.rs              serializable AppError
-│  │  ├─ state.rs              AppState: database, open workspaces, command service
-│  │  ├─ db/                   SQLite connection + migrations
-│  │  ├─ workspace/            scope checks, file operations, registry, watcher
-│  │  ├─ exec/                 parse, classify, policy, redact, runner, service, audit (ADR-0004)
-│  │  └─ commands/             IPC handlers (thin; delegate to domain modules)
-│  │     (planned: secrets/, terminal/, agent_host/)
-│  ├─ capabilities/            Tauri 2 permission sets (least privilege)
-│  └─ tauri.conf.json
-└─ (planned) engines/opencode/ adapter package + sidecar fetch script
+â”œâ”€ docs/
+â”‚  â”œâ”€ ARCHITECTURE.md          this file
+â”‚  â”œâ”€ ROADMAP.md               milestones
+â”‚  â””â”€ adr/                     architecture decision records
+â”œâ”€ src/                        WebView (React + TS)
+â”‚  â”œâ”€ main.tsx                 entry
+â”‚  â”œâ”€ app/                     shell: layout, navigation, global shortcuts
+â”‚  â”œâ”€ features/                one folder per product area (views + feature hooks)
+â”‚  â”‚  â”œâ”€ workspace/
+â”‚  â”‚  â”œâ”€ conversations/
+â”‚  â”‚  â”œâ”€ agent/
+â”‚  â”‚  â”œâ”€ review/
+â”‚  â”‚  â”œâ”€ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
+â”‚  â”‚  â”œâ”€ providers/
+â”‚  â”‚  â””â”€ settings/
+â”‚  â”œâ”€ core/                    framework-free domain layer (no React imports)
+â”‚  â”‚  â”œâ”€ models/               model descriptors + capabilities
+â”‚  â”‚  â”œâ”€ providers/            provider kinds, config, ProviderAdapter interface
+â”‚  â”‚  â”œâ”€ agent/                AgentEngine / AgentSession interfaces, action log
+â”‚  â”‚  â”œâ”€ workspace/            workspace, file tree, change set types
+â”‚  â”‚  â””â”€ ipc/                  typed wrappers around Tauri invoke/events
+â”‚  â”œâ”€ components/ui/           shadcn/ui primitives (owned source, restyled)
+â”‚  â”œâ”€ lib/                     small utilities
+â”‚  â””â”€ styles/                  Tailwind entry + design tokens
+â”œâ”€ src-tauri/                  Rust core
+â”‚  â”œâ”€ src/
+â”‚  â”‚  â”œâ”€ lib.rs                builder, plugin + command registration
+â”‚  â”‚  â”œâ”€ error.rs              serializable AppError
+â”‚  â”‚  â”œâ”€ state.rs              AppState: database, open workspaces, command and provider services
+â”‚  â”‚  â”œâ”€ db/                   SQLite connection + migrations
+â”‚  â”‚  â”œâ”€ workspace/            scope checks, file operations, registry, watcher
+â”‚  â”‚  â”œâ”€ exec/                 parse, classify, policy, redact, runner, service, audit (ADR-0004)
+â”‚  â”‚  â”œâ”€ providers/            secrets (keyring), HTTP client, per-protocol adapters, model store (ADR-0006)
+â”‚  â”‚  â””â”€ commands/             IPC handlers (thin; delegate to domain modules)
+â”‚  â”‚     (planned: terminal/, agent_host/)
+â”‚  â”œâ”€ capabilities/            Tauri 2 permission sets (least privilege)
+â”‚  â””â”€ tauri.conf.json
+â””â”€ (planned) engines/opencode/ adapter package + sidecar fetch script
 ```
 
 Rules:
@@ -97,7 +98,7 @@ Rules:
 
 | Data | Where | Notes |
 |---|---|---|
-| API keys, tokens | OS credential store (Windows Credential Manager, macOS Keychain, Secret Service) via `keyring` crate | SQLite stores only a `secret_ref` like `relay/provider/<id>` |
+| API keys, tokens | OS credential store (Windows Credential Manager, macOS Keychain, Secret Service) via `keyring` crate | service `relay`, account `provider/<id>`; SQLite stores only a `has_key` flag (ADR-0006) |
 | Providers, models, sessions, messages, action log, settings | SQLite in the app data dir | migrations versioned in Rust |
 | Workspace files | user's disk | accessed only through scoped Rust commands |
 | Agent command log | SQLite `command_runs` | agent commands only; redacted command, args and output (max 512 KB per run); never environment variables |
@@ -121,6 +122,9 @@ Rules:
   environment variables are never stored.
 - **Action log.** Every tool call, file write, command, approval and rejection is appended to an
   `agent_actions` table. The log is append-only from the app's point of view.
+- **Provider keys** (ADR-0006, `src-tauri/src/providers`). Write-only from the WebView; read by
+  Rust only to fill a request header. Sent only over HTTPS or to a loopback host, never in a URL,
+  never across a redirect; provider errors are redacted before they reach the UI.
 - **Egress.** Project content leaves the machine only inside a request to the provider bound to
   the active session. No telemetry by default.
 - **CSP.** Strict `default-src 'self'`; no remote scripts; IPC only.
@@ -158,3 +162,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0003: No router library at the shell level; navigation is typed app state (desktop app, no URLs).
 - ADR-0004: Commands run without a shell through one Rust approval service shared by users and agents.
 - ADR-0005: Relay Office is a dependency-free Canvas 2D view that only consumes agent events; simulated activity is labelled as such.
+- ADR-0006: Provider keys live in the OS credential store and are write-only from the WebView; Rust is the only provider HTTP client.

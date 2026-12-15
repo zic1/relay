@@ -51,6 +51,30 @@ const MIGRATIONS: &[&str] = &[
     // 3: commands typed by the user are no longer recorded (they run like a terminal);
     // only agent commands are audited. Remove user rows written by earlier builds.
     "DELETE FROM command_runs WHERE origin = 'user';",
+    // 4: model providers and their models. API keys live in the OS credential store;
+    // `has_key` only records that one was saved there. Default models are in `settings`.
+    "CREATE TABLE providers (
+        id           TEXT PRIMARY KEY,
+        name         TEXT NOT NULL,
+        preset       TEXT NOT NULL,
+        protocol     TEXT NOT NULL,
+        base_url     TEXT NOT NULL,
+        has_key      INTEGER NOT NULL DEFAULT 0,
+        headers_json TEXT NOT NULL DEFAULT '{}',
+        enabled      INTEGER NOT NULL DEFAULT 1,
+        created_at   TEXT NOT NULL
+    );
+    CREATE TABLE models (
+        provider_id       TEXT NOT NULL REFERENCES providers (id) ON DELETE CASCADE,
+        model_id          TEXT NOT NULL,
+        display_name      TEXT NOT NULL,
+        discovered_json   TEXT,
+        discovered_source TEXT,
+        user_json         TEXT,
+        pricing_json      TEXT,
+        manual            INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (provider_id, model_id)
+    );",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {
@@ -64,6 +88,7 @@ pub fn open(path: &Path) -> Result<Connection, AppError> {
 #[cfg(test)]
 pub fn open_in_memory() -> Result<Connection, AppError> {
     let mut conn = Connection::open_in_memory()?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
     migrate(&mut conn)?;
     Ok(conn)
 }

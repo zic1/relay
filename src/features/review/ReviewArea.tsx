@@ -9,7 +9,7 @@ export function ReviewArea() {
       <NotYetAvailable
         icon={area.icon}
         title="Change review"
-        milestone="M5"
+        milestone="M6"
         description="See exactly what changed: from the agent, or in your Git working tree."
         planned={[
           "Unified and side-by-side diffs",

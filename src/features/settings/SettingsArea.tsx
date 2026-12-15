@@ -1,11 +1,11 @@
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
 import type { AppInfoState } from "@/app/useAppInfo";
+import { DefaultModels } from "@/features/providers/DefaultModels";
 import { CommandPermissions } from "./CommandPermissions";
 
 const SECTIONS: { title: string; milestone: string; summary: string }[] = [
   { title: "Appearance", milestone: "M8", summary: "Theme, density, fonts" },
-  { title: "Models", milestone: "M3", summary: "Defaults and capability overrides" },
   { title: "Storage", milestone: "M8", summary: "Database location, history retention" },
   { title: "Usage", milestone: "M8", summary: "Tokens and estimated cost per provider" },
 ];
@@ -37,6 +37,14 @@ export function SettingsArea({ appInfo }: { appInfo: AppInfoState }) {
             </>
           )}
         </dl>
+
+        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Default models</h2>
+        <p className="mb-2 text-xs text-subtle-foreground">
+          Pick from the models of your providers. Capabilities are edited per model in Providers.
+        </p>
+        <div className="mb-10">
+          <DefaultModels />
+        </div>
 
         <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Agent command permissions</h2>
         <p className="mb-2 text-xs text-subtle-foreground">
