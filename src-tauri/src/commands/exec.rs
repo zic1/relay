@@ -74,6 +74,7 @@ pub fn command_request(
         timeout_secs,
         // Requests over IPC always come from the user's own UI.
         origin: Origin::User,
+        session_id: None,
     })
 }
 

@@ -50,14 +50,22 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
   Secret-looking file names are flagged before sending. A repo map comes later.
 - Dependency-free Markdown rendering (React elements only), per-conversation model picker.
 
-## M5 — Agent mode (OpenCode)
-- Sidecar fetch/verify script, `externalBin` bundling, `agent_host` supervisor.
-- `OpenCodeEngine` adapter implementing `AgentEngine`; event mapping.
-- Route engine command requests through the M2 approval service (`Origin::Agent`); approval
-  UI for edits; action log view.
-- Feed live agent sessions into Relay Office through `relayAgentEventToOffice` (ADR-0005) and
-  turn off its simulated activity for agents that have a real session.
-- Windows-first engine testing (risk R3).
+## M5 — Agent mode (OpenCode) (done)
+- OpenCode 2.5.1 as a Tauri `externalBin` sidecar; `npm run fetch:opencode` downloads it and
+  checks a pinned SHA-256 (ADR-0008).
+- One engine per open workspace, supervised in Rust (`agent/`): cleared environment, private
+  config/data dirs, random password on 127.0.0.1, keys only in the child's environment,
+  restart on config change, stale engines from a killed Relay cleaned up.
+- Engine permissions: reads allowed (except `.env` files), edits and web access asked, shell
+  denied. Commands go through Relay's MCP tool `run_command` into the M2 approval service
+  (`Origin::Agent`, per session). Edits are approved in Relay with their diff; paths outside
+  the workspace or inside `.git` are refused. Relay never answers "always".
+- Agent area: sessions per workspace, transcript with tool calls, inline approvals, Stop
+  (rejects anything still waiting), action log of every request, decision and command.
+- Relay Office shows live sessions on office agents; the rest stay simulated and labelled.
+- Tested on Windows against a scripted model (commands, edits, reject, stop, denied shell).
+- Later: per-turn change sets in the M6 review, engine builds for macOS/Linux, model
+  capability checks against the engine's own catalogue.
 
 ## M6 — Change review
 - Git status/diff via `git2` (fallback to CLI); per-file and per-hunk accept/reject.

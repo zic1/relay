@@ -17,7 +17,7 @@ function RailButton({ area }: { area: AreaDefinition }) {
           aria-current={selected ? "page" : undefined}
           onClick={() => navigate(area.id)}
           className={cn(
-            "relative flex size-9 items-center justify-center rounded-md text-subtle-foreground transition-colors duration-150",
+            "relative flex size-9 items-center justify-center rounded-md text-subtle-foreground transition-[color,background-color,scale] duration-150 active:scale-90",
             "hover:bg-white/[0.04] hover:text-foreground",
             selected && "bg-white/[0.06] text-foreground",
           )}

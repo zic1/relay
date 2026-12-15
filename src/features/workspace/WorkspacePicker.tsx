@@ -20,7 +20,7 @@ export function WorkspacePicker() {
 
   return (
     <div className="flex h-full items-start justify-center overflow-auto px-8 pt-[12vh] pb-12">
-      <div className="w-full max-w-lg">
+      <div className="anim-rise w-full max-w-lg">
         <h2 className="mb-1.5 text-base font-medium tracking-tight">Open a project</h2>
         <p className="mb-5 leading-relaxed text-muted-foreground">
           Relay can only read and change files inside folders you open here. You can remove a folder's access at any time.
@@ -37,8 +37,8 @@ export function WorkspacePicker() {
           <section className="mt-10">
             <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Recent</h3>
             <ul className="divide-y border-y">
-              {recent.map((ws) => (
-                <RecentRow key={ws.id} ws={ws} disabled={busy} onOpen={() => void open(ws.id)} onForget={() => void forget(ws.id)} />
+              {recent.map((ws, i) => (
+                <RecentRow key={ws.id} index={i} ws={ws} disabled={busy} onOpen={() => void open(ws.id)} onForget={() => void forget(ws.id)} />
               ))}
             </ul>
           </section>
@@ -48,9 +48,15 @@ export function WorkspacePicker() {
   );
 }
 
-function RecentRow({ ws, disabled, onOpen, onForget }: { ws: Workspace; disabled: boolean; onOpen: () => void; onForget: () => void }) {
+function RecentRow({
+  ws,
+  index,
+  disabled,
+  onOpen,
+  onForget,
+}: { ws: Workspace; index: number; disabled: boolean; onOpen: () => void; onForget: () => void }) {
   return (
-    <li className="group flex items-center gap-2">
+    <li className="anim-rise group flex items-center gap-2" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}>
       <button
         type="button"
         disabled={disabled || !ws.available}

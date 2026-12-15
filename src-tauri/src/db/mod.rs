@@ -113,6 +113,30 @@ const MIGRATIONS: &[&str] = &[
         text       TEXT NOT NULL,
         PRIMARY KEY (message_id, position)
     );",
+    // 6: agent mode. Commands remember which agent session asked for them. Agent sessions are
+    // OpenCode sessions (same id); their transcript lives in the engine's own store, Relay keeps
+    // the index and an append-only log of what the agent did and what the user decided.
+    "ALTER TABLE command_runs ADD COLUMN session_id TEXT;
+    CREATE INDEX command_runs_by_session ON command_runs (session_id, requested_at);
+    CREATE TABLE agent_sessions (
+        id           TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        provider_id  TEXT NOT NULL,
+        model_id     TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL
+    );
+    CREATE INDEX agent_sessions_by_workspace ON agent_sessions (workspace_id, updated_at);
+    CREATE TABLE agent_actions (
+        id           TEXT PRIMARY KEY,
+        session_id   TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        kind         TEXT NOT NULL,
+        detail       TEXT NOT NULL,
+        at           TEXT NOT NULL
+    );
+    CREATE INDEX agent_actions_by_session ON agent_actions (session_id, at);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {

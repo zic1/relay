@@ -20,7 +20,7 @@ export function WorkspaceArea() {
     <AreaFrame area={area} meta={current ? <span className="font-mono">{current.rootPath}</span> : undefined}>
       <div className="flex h-full flex-col">
         {error && (
-          <div role="alert" className="flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-xs text-destructive">
+          <div role="alert" className="anim-drop flex items-center gap-3 border-b bg-destructive/10 px-4 py-2 text-xs text-destructive">
             <span className="selectable flex-1">{error}</span>
             <button type="button" aria-label="Dismiss" onClick={dismissError}>
               <X className="size-3.5" />

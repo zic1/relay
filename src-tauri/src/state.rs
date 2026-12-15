@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
 
+use crate::agent::service::AgentService;
 use crate::chat::service::ChatService;
 use crate::exec::service::CommandService;
 use crate::providers::service::ProviderService;
@@ -29,6 +30,8 @@ pub struct AppState {
     pub providers: Arc<ProviderService>,
     /// Conversations and the answers streaming into them.
     pub chat: Arc<ChatService>,
+    /// Agent sessions and their engines (one per open workspace).
+    pub agent: Arc<AgentService>,
     /// Workspaces opened in this run. File commands only work on these.
     open: Mutex<HashMap<String, OpenWorkspace>>,
 }
@@ -39,8 +42,9 @@ impl AppState {
         commands: Arc<CommandService>,
         providers: Arc<ProviderService>,
         chat: Arc<ChatService>,
+        agent: Arc<AgentService>,
     ) -> Self {
-        Self { db, commands, providers, chat, open: Mutex::new(HashMap::new()) }
+        Self { db, commands, providers, chat, agent, open: Mutex::new(HashMap::new()) }
     }
 
     pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {

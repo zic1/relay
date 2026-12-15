@@ -28,7 +28,8 @@ export function Button({
     <button
       type={type}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors duration-100",
+        "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap",
+        "transition-[color,background-color,border-color,opacity,scale] duration-150 ease-out active:scale-[0.96]",
         "disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5 [&_svg]:shrink-0",
         variants[variant],
         sizes[size],

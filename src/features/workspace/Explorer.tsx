@@ -171,7 +171,7 @@ export function Explorer({ workspace, openPath, onOpenFile, onPathMoved, onClose
       </div>
 
       {error && (
-        <div role="alert" className="flex items-start gap-2 border-t bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div role="alert" className="anim-rise flex items-start gap-2 border-t bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <span className="selectable min-w-0 flex-1 break-words">{error}</span>
           <button type="button" aria-label="Dismiss" onClick={() => setError(null)} className="shrink-0 opacity-70 hover:opacity-100">
             <X className="size-3.5" />
@@ -217,7 +217,7 @@ function DirChildren({ path, depth, ...shared }: RowSharedProps & { path: Worksp
   const creating = shared.draft?.mode === "create" && shared.draft.parent === path ? shared.draft : null;
 
   return (
-    <div role="group">
+    <div role="group" className="anim-drop">
       {creating && (
         <NameInput
           depth={depth}
@@ -228,7 +228,7 @@ function DirChildren({ path, depth, ...shared }: RowSharedProps & { path: Worksp
         />
       )}
       {(!state || state.status === "loading") && (
-        <div className="flex h-6 items-center gap-1.5 text-xs text-subtle-foreground" style={indent(depth + 1)}>
+        <div className="anim-fade-late flex h-6 items-center gap-1.5 text-xs text-subtle-foreground" style={indent(depth + 1)}>
           <Loader2 className="size-3 animate-spin" /> Loading…
         </div>
       )}
@@ -269,7 +269,7 @@ function Row({ entry, depth, ...shared }: RowSharedProps & { entry: FileEntry; d
 
   if (confirming) {
     return (
-      <div className="flex h-7 items-center gap-1.5 bg-destructive/10 pr-1.5 text-xs" style={indent(depth)} title={`Move ${entry.path} to the Recycle Bin`}>
+      <div className="anim-fade flex h-7 items-center gap-1.5 bg-destructive/10 pr-1.5 text-xs" style={indent(depth)} title={`Move ${entry.path} to the Recycle Bin`}>
         <span className="min-w-0 flex-1 truncate">
           Move to Recycle Bin?
         </span>
@@ -297,7 +297,7 @@ function Row({ entry, depth, ...shared }: RowSharedProps & { entry: FileEntry; d
           else if (e.key === "Delete") shared.onAskDelete(entry);
         }}
         className={cn(
-          "group flex h-6 cursor-default items-center gap-1.5 pr-1 text-[13px] outline-none",
+          "group flex h-6 cursor-default items-center gap-1.5 pr-1 text-[13px] outline-none transition-colors duration-100",
           "hover:bg-white/[0.04] focus-visible:bg-white/[0.05] focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset",
           shared.selected?.path === entry.path && "bg-white/[0.06]",
           shared.openPath === entry.path && "text-primary",
@@ -308,12 +308,12 @@ function Row({ entry, depth, ...shared }: RowSharedProps & { entry: FileEntry; d
       >
         <ChevronRight
           className={cn(
-            "size-3 shrink-0 text-subtle-foreground transition-transform duration-100",
+            "size-3 shrink-0 text-subtle-foreground transition-[rotate] duration-150 ease-out",
             !isDir && "invisible",
             isOpen && "rotate-90",
           )}
         />
-        <Icon className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.6} />
+        <Icon key={isDir ? String(isOpen) : undefined} className={cn("size-3.5 shrink-0 text-subtle-foreground", isDir && "anim-pop")} strokeWidth={1.6} />
         <span className="min-w-0 flex-1 truncate">{entry.name}</span>
         <span className="hidden shrink-0 items-center group-focus-within:flex group-hover:flex">
           <RowAction label="Rename" onClick={() => shared.onRename(entry)}>
@@ -383,7 +383,7 @@ function NameInput({
   }, [initial]);
 
   return (
-    <div className="flex h-6 items-center gap-1.5 pr-1.5" style={indent(depth)}>
+    <div className="anim-drop flex h-6 items-center gap-1.5 pr-1.5" style={indent(depth)}>
       <span className="size-3 shrink-0" />
       <Icon className="size-3.5 shrink-0 text-subtle-foreground" />
       <input

@@ -22,14 +22,19 @@ export function ModelPicker({
   value,
   onChange,
   className,
+  filter,
 }: {
   value: ModelRef | null;
   onChange: (model: ModelRef) => void;
   className?: string;
+  /** Only offer models that pass (agent mode offers tool-calling models only). */
+  filter?: (model: ModelDescriptor) => boolean;
 }) {
   const { providers, models } = useProviders();
   const enabled = providers.filter((p) => p.enabled);
-  const usable = value ? models.find((m) => sameModel(m, value) && enabled.some((p) => p.id === m.providerId)) : undefined;
+  const usable = value
+    ? models.find((m) => sameModel(m, value) && enabled.some((p) => p.id === m.providerId) && (!filter || filter(m)))
+    : undefined;
 
   return (
     <select
@@ -53,7 +58,7 @@ export function ModelPicker({
       )}
       {value && !usable && <option value={keyOf(value)}>{value.modelId} (unavailable)</option>}
       {enabled.map((p) => {
-        const list = models.filter((m) => m.providerId === p.id);
+        const list = models.filter((m) => m.providerId === p.id && (!filter || filter(m)));
         if (list.length === 0) return null;
         return (
           <optgroup key={p.id} label={p.name}>

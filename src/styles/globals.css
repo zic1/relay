@@ -83,7 +83,66 @@
   --text-2xs--line-height: 1rem;
 }
 
+/*
+ * Motion. Short and quiet: things arrive, they don't perform. Every animation runs once on
+ * mount (or when a hidden area is shown again) and is switched off by reduced motion below.
+ */
+@keyframes relay-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes relay-drop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@keyframes relay-pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes relay-fade {
+  from {
+    opacity: 0;
+  }
+}
+@utility anim-rise {
+  animation: relay-rise 200ms var(--ease-out-soft) both;
+}
+@utility anim-drop {
+  animation: relay-drop 160ms var(--ease-out-soft) both;
+}
+@utility anim-pop {
+  animation: relay-pop 140ms var(--ease-out-soft) both;
+}
+@utility anim-fade {
+  animation: relay-fade 180ms ease-out both;
+}
+/* Waits before fading in, so quick loads never flash a "Loading…" line. */
+@utility anim-fade-late {
+  animation: relay-fade 200ms ease-out 250ms both;
+}
+
 @layer base {
+  :root {
+    --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Every button gives a small press. Buttons that set their own transition keep it. */
+  button {
+    transition:
+      color 120ms,
+      background-color 120ms,
+      border-color 120ms,
+      opacity 120ms,
+      scale 120ms var(--ease-out-soft);
+  }
+  button:not(:disabled):active {
+    scale: 0.96;
+  }
   * {
     @apply border-border outline-ring;
   }

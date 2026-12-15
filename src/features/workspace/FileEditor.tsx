@@ -144,11 +144,11 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="anim-rise flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-3 border-b px-4">
         <div className="selectable min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
           {path}
-          {dirty && <span className="ml-2 text-warning" aria-label="Unsaved changes">●</span>}
+          {dirty && <span className="anim-pop ml-2 inline-block text-warning" aria-label="Unsaved changes">●</span>}
         </div>
         {file?.text != null && (
           <Button size="sm" variant={dirty ? "primary" : "secondary"} disabled={!dirty || saving || disk !== "in-sync"} onClick={() => void save()}>
@@ -159,7 +159,7 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
       </div>
 
       {disk !== "in-sync" && (
-        <div role="alert" className="flex items-center gap-3 border-b bg-warning/10 px-4 py-2 text-xs">
+        <div role="alert" className="anim-drop flex items-center gap-3 border-b bg-warning/10 px-4 py-2 text-xs">
           <AlertTriangle className="size-3.5 shrink-0 text-warning" />
           <span className="flex-1">
             {disk === "changed"
@@ -175,13 +175,17 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
         </div>
       )}
       {saveError && (
-        <div role="alert" className="selectable border-b bg-destructive/10 px-4 py-2 text-xs text-destructive">
+        <div role="alert" className="anim-drop selectable border-b bg-destructive/10 px-4 py-2 text-xs text-destructive">
           Could not save: {saveError}
         </div>
       )}
 
       <div className="min-h-0 flex-1">
-        {load.status === "loading" && <Centered>Loading…</Centered>}
+        {load.status === "loading" && (
+          <div className="anim-fade-late h-full">
+            <Centered>Loading…</Centered>
+          </div>
+        )}
         {load.status === "missing" && <Centered>This file no longer exists.</Centered>}
         {load.status === "error" && <Centered tone="error">{load.message}</Centered>}
         {file && file.text == null && (

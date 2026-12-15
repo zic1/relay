@@ -56,7 +56,7 @@ function ConversationRow({ c, active, state }: { c: Conversation; active: boolea
 
   if (confirming) {
     return (
-      <div className="mx-1.5 my-0.5 rounded-sm border border-destructive/40 bg-destructive/[0.06] px-2 py-1.5 text-xs">
+      <div className="anim-pop mx-1.5 my-0.5 rounded-sm border border-destructive/40 bg-destructive/[0.06] px-2 py-1.5 text-xs">
         <p className="mb-1.5">Delete “{c.title || "New conversation"}”? Its messages are removed.</p>
         <div className="flex gap-1.5">
           <Button size="sm" variant="danger" onClick={() => void state.remove(c.id)}>
@@ -73,7 +73,7 @@ function ConversationRow({ c, active, state }: { c: Conversation; active: boolea
   return (
     <div
       className={cn(
-        "group relative mx-1.5 flex items-center rounded-sm",
+        "anim-fade group relative mx-1.5 flex items-center rounded-sm transition-colors duration-100",
         active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
       )}
     >
@@ -153,7 +153,7 @@ function Conversations({ workspace }: { workspace: Workspace }) {
 
       <section className="flex min-w-0 flex-1 flex-col">
         {state.error && (
-          <div role="alert" className="flex items-start gap-2 border-b border-destructive/40 bg-destructive/[0.06] px-4 py-2 text-xs">
+          <div role="alert" className="anim-drop flex items-start gap-2 border-b border-destructive/40 bg-destructive/[0.06] px-4 py-2 text-xs">
             <span className="min-w-0 flex-1 break-words">{state.error}</span>
             <button type="button" aria-label="Dismiss" onClick={state.dismissError} className="text-subtle-foreground hover:text-foreground">
               <X className="size-3.5" />

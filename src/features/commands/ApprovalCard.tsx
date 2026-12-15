@@ -15,11 +15,13 @@ export function ApprovalCard({
   busy,
   onApprove,
   onReject,
+  className,
 }: {
   run: CommandRun;
   busy: boolean;
   onApprove?: () => void;
   onReject?: () => void;
+  className?: string;
 }) {
   const blocked = run.status === "blocked";
   const destructive = run.risk === "destructive";
@@ -34,9 +36,10 @@ export function ApprovalCard({
     <section
       aria-label={blocked ? "Blocked command" : "Approve command"}
       className={cn(
-        "m-3 rounded-lg border bg-panel",
+        "anim-rise m-3 rounded-lg border bg-panel",
         destructive && "border-destructive/40",
         blocked && "border-destructive/50",
+        className,
       )}
     >
       <header className="flex items-center gap-2 border-b px-4 py-2.5">

@@ -42,7 +42,7 @@ function Areas({ appInfo }: { appInfo: AppInfoState }) {
   return (
     <main className="relative flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l bg-background">
       {AREA_ORDER.map((id) => (
-        <div key={id} hidden={id !== active} className="flex h-full w-full">
+        <div key={id} hidden={id !== active} className="anim-fade flex h-full w-full">
           {renderArea(id, appInfo)}
         </div>
       ))}

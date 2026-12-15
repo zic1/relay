@@ -24,7 +24,8 @@ fn activate(app: &AppHandle, state: &AppState, ws: &Workspace) -> Result<(), App
     }
     let scope = Arc::new(Scope::new(&PathBuf::from(&ws.root_path))?);
     let watcher = watcher::start(app.clone(), ws.id.clone(), Arc::clone(&scope))?;
-    open.insert(ws.id.clone(), OpenWorkspace::new(scope, watcher));
+    open.insert(ws.id.clone(), OpenWorkspace::new(Arc::clone(&scope), watcher));
+    state.agent.open_workspace(&ws.id, &ws.name, scope)?;
     Ok(())
 }
 
@@ -61,6 +62,7 @@ pub fn workspace_open(app: AppHandle, state: State<'_, AppState>, id: String) ->
 #[tauri::command(async)]
 pub fn workspace_close(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
+    state.agent.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     Ok(())
 }
@@ -74,6 +76,7 @@ pub fn workspace_list_recent(state: State<'_, AppState>) -> Result<Vec<Workspace
 #[tauri::command(async)]
 pub fn workspace_forget(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
+    state.agent.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     registry::forget(&*state.db()?, &id)
 }

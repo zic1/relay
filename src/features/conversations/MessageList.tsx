@@ -13,7 +13,7 @@ function formatCount(n: number) {
 
 function UserMessage({ message }: { message: Message }) {
   return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div className="anim-rise flex flex-col items-end gap-1.5">
       {message.content && (
         <div className="max-w-[85%] rounded-lg border bg-raised px-3 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
           {message.content}
@@ -40,7 +40,7 @@ function UserMessage({ message }: { message: Message }) {
 function StatusNote({ message }: { message: Message }) {
   if (message.status === "error") {
     return (
-      <div role="alert" className="mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/[0.06] px-3 py-2 text-xs">
+      <div role="alert" className="anim-pop mt-2 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/[0.06] px-3 py-2 text-xs">
         <AlertTriangle className="mt-px size-3.5 shrink-0 text-destructive" />
         <span className="break-words">{message.error?.message ?? "The answer failed."}</span>
       </div>
@@ -71,15 +71,15 @@ function AssistantMessage({
   const streaming = message.status === "streaming";
   const waiting = streaming && !message.content && !message.reasoning;
   return (
-    <div className="group">
+    <div className="anim-rise group">
       <div className="mb-1 text-[11px] text-subtle-foreground">{model?.displayName ?? message.model?.modelId ?? "Model"}</div>
       {message.reasoning && (
         <details className="mb-2 rounded-md border bg-panel/60 text-xs" open={streaming && !message.content}>
           <summary className="flex cursor-default list-none items-center gap-1 px-2.5 py-1.5 text-muted-foreground select-none [&::-webkit-details-marker]:hidden">
-            <ChevronRight className="size-3 transition-transform [details[open]>summary>&]:rotate-90" />
+            <ChevronRight className="size-3 transition-[rotate] duration-150 ease-out [details[open]>summary>&]:rotate-90" />
             {streaming && !message.content ? "Thinking…" : "Thinking"}
           </summary>
-          <div className="max-h-64 overflow-auto border-t px-3 py-2 whitespace-pre-wrap text-muted-foreground">{message.reasoning}</div>
+          <div className="anim-drop max-h-64 overflow-auto border-t px-3 py-2 whitespace-pre-wrap text-muted-foreground">{message.reasoning}</div>
         </details>
       )}
       {waiting && <p className="text-[13px] text-subtle-foreground">Waiting for the model…</p>}

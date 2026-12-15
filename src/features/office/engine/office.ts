@@ -179,10 +179,15 @@ export class Office {
 
   // ── Customization ───────────────────────────────────────────────────────
 
-  updateProfile(id: string, change: { name?: string; appearance?: Appearance }) {
+  updateProfile(id: string, change: { name?: string; appearance?: Appearance; model?: string }) {
     const a = this.agent(id);
     if (!a) return;
-    a.profile = { ...a.profile, ...(change.name ? { name: change.name } : {}), ...(change.appearance ? { appearance: change.appearance } : {}) };
+    a.profile = {
+      ...a.profile,
+      ...(change.name ? { name: change.name } : {}),
+      ...(change.appearance ? { appearance: change.appearance } : {}),
+      ...(change.model ? { model: change.model } : {}),
+    };
     this.changed();
     this.flush();
   }

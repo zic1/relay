@@ -1,4 +1,4 @@
-import { FlaskConical, Minus, Pause, Play, Plus, Tag } from "lucide-react";
+import { FlaskConical, Minus, Radio, Pause, Play, Plus, Tag } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
@@ -6,6 +6,7 @@ import { useNavigation } from "@/app/navigation";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ipc } from "@/core/ipc/client";
 import { cn } from "@/lib/utils";
 import { clearCharacterCache } from "./art/character";
 import { AgentDetails, Roster } from "./OfficeInspector";
@@ -13,6 +14,7 @@ import { OfficeCanvas, type OfficeCanvasHandle } from "./OfficeCanvas";
 import { type Appearance, loadAgents, resetCustomization, saveCustomization, DEFAULT_AGENTS } from "./engine/agents";
 import { OfficeEventBus } from "./engine/events";
 import { Office } from "./engine/office";
+import { type LiveAssignment, LiveAgentSource } from "./engine/liveSource";
 import { SimulatedAgentSource } from "./engine/simulator";
 import { ROOMS } from "./engine/world";
 
@@ -22,7 +24,17 @@ function createOffice() {
   const bus = new OfficeEventBus();
   bus.subscribe((event) => office.handle(event));
   const simulator = new SimulatedAgentSource(() => office.agents.map((a) => a.profile));
-  return { office, bus, simulator };
+  const liveListeners = new Set<(a: LiveAssignment[]) => void>();
+  const live = new LiveAgentSource(
+    () => office.agents.map((a) => a.profile.id),
+    ipc.agent.onEvent,
+    (assignments) => {
+      simulator.setLive(assignments.map((a) => a.agentId));
+      for (const a of assignments) if (a.model) office.updateProfile(a.agentId, { model: a.model });
+      for (const l of liveListeners) l(assignments);
+    },
+  );
+  return { office, bus, simulator, live, liveListeners };
 }
 
 function usePageVisible() {
@@ -38,7 +50,8 @@ function usePageVisible() {
 export function OfficeArea() {
   const area = getArea("office");
   const { active } = useNavigation();
-  const [{ office, bus, simulator }] = useState(createOffice);
+  const [{ office, bus, simulator, live, liveListeners }] = useState(createOffice);
+  const [liveAgents, setLiveAgents] = useState<LiveAssignment[]>([]);
   const agents = useSyncExternalStore(office.subscribe, office.snapshot);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
@@ -46,6 +59,17 @@ export function OfficeArea() {
   const canvasRef = useRef<OfficeCanvasHandle>(null);
   const visible = usePageVisible();
   const onScreen = active === "office" && visible;
+
+  // Real sessions are followed all the time, so the office is current when you come back.
+  useEffect(() => {
+    if (!ipc.isAvailable()) return;
+    liveListeners.add(setLiveAgents);
+    live.start(bus.publish);
+    return () => {
+      live.stop();
+      liveListeners.delete(setLiveAgents);
+    };
+  }, [live, liveListeners, bus]);
 
   // The simulation only runs while you're looking at it.
   useEffect(() => {
@@ -100,6 +124,13 @@ export function OfficeArea() {
     <AreaFrame
       area={area}
       meta={
+        <span className="inline-flex items-center gap-1.5">
+        {liveAgents.length > 0 && (
+          <span className="anim-pop inline-flex items-center gap-1 rounded-sm bg-success/10 px-1.5 py-px text-2xs font-medium text-success">
+            <Radio className="size-3" /> {liveAgents.length} live
+          </span>
+        )}
+        {liveAgents.length < agents.length && (
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex cursor-default items-center gap-1 rounded-sm bg-warning/10 px-1.5 py-px text-2xs font-medium text-warning">
@@ -107,10 +138,13 @@ export function OfficeArea() {
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-72 leading-relaxed">
-            These agents are a demo: they aren&apos;t connected to any model and never touch your workspace. Real agents
-            will move in when agent mode arrives (M5).
+            {liveAgents.length > 0
+              ? "Agents marked live follow your agent sessions. The others are a demo: they aren't connected to any model and never touch your workspace."
+              : "These agents are a demo: they aren't connected to any model and never touch your workspace. When you start an agent session, it takes over one of them."}
           </TooltipContent>
         </Tooltip>
+        )}
+        </span>
       }
     >
       <div className="flex h-full min-h-0">

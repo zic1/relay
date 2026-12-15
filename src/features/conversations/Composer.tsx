@@ -71,7 +71,7 @@ function AttachPicker({
       ref={ref}
       role="dialog"
       aria-label="Attach files"
-      className="absolute bottom-full left-0 z-20 mb-2 flex max-h-80 w-96 flex-col overflow-hidden rounded-md border border-border-strong bg-popover shadow-xl"
+      className="anim-pop absolute bottom-full left-0 z-20 mb-2 flex max-h-80 w-96 origin-bottom-left flex-col overflow-hidden rounded-md border border-border-strong bg-popover shadow-xl"
     >
       <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1.5 text-xs">
         <button type="button" className="rounded-sm px-1 text-muted-foreground hover:text-foreground" onClick={() => setDir("")}>
@@ -199,7 +199,7 @@ export function Composer({
               <span
                 key={p}
                 className={cn(
-                  "flex max-w-full items-center gap-1 rounded-sm border bg-raised py-0.5 pr-0.5 pl-1.5 font-mono text-[11px]",
+                  "anim-pop flex max-w-full items-center gap-1 rounded-sm border bg-raised py-0.5 pr-0.5 pl-1.5 font-mono text-[11px]",
                   looksSecret(p) && "border-warning/50 text-warning",
                 )}
               >

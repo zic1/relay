@@ -8,7 +8,7 @@ use crate::AppError;
 
 const COLUMNS: &str = "id, workspace_id, workspace_name, origin, command, program, args_json, cwd, risk, summary, \
     reasons_json, decision, status, exit_code, error, timeout_secs, requested_at, decided_at, started_at, \
-    finished_at, output_truncated";
+    finished_at, output_truncated, session_id";
 
 fn to_json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap_or_else(|_| "[]".into())
@@ -16,7 +16,7 @@ fn to_json<T: serde::Serialize>(v: &T) -> String {
 
 pub fn insert(conn: &Connection, run: &CommandRun) -> Result<(), AppError> {
     conn.execute(
-        &format!("INSERT INTO command_runs ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)"),
+        &format!("INSERT INTO command_runs ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)"),
         params![
             run.id,
             run.workspace_id,
@@ -39,6 +39,7 @@ pub fn insert(conn: &Connection, run: &CommandRun) -> Result<(), AppError> {
             run.started_at,
             run.finished_at,
             run.output_truncated,
+            run.session_id,
         ],
     )?;
     Ok(())
@@ -78,6 +79,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<CommandRun> {
         workspace_id: r.get("workspace_id")?,
         workspace_name: r.get("workspace_name")?,
         origin: if origin == "agent" { super::types::Origin::Agent } else { super::types::Origin::User },
+        session_id: r.get("session_id")?,
         command: r.get("command")?,
         program: r.get("program")?,
         args: serde_json::from_str(&args).unwrap_or_default(),
@@ -110,8 +112,7 @@ pub fn get(conn: &Connection, id: &str) -> Result<(CommandRun, Vec<OutputChunk>)
     Ok((run, output))
 }
 
-/// Newest first. `before` is a `requested_at` cursor for paging. Will back the agent action
-/// log view (M5); only tests use it for now.
+/// Newest first. `before` is a `requested_at` cursor for paging.
 #[cfg(test)]
 pub fn list(conn: &Connection, workspace_id: Option<&str>, before: Option<&str>, limit: u32) -> Result<Vec<CommandRun>, AppError> {
     let limit = limit.clamp(1, 500) as i64;
@@ -121,6 +122,13 @@ pub fn list(conn: &Connection, workspace_id: Option<&str>, before: Option<&str>,
          ORDER BY requested_at DESC LIMIT ?3"
     ))?;
     let rows = stmt.query_map(params![workspace_id, before, limit], from_row)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// An agent session's commands, oldest first (the action log).
+pub fn list_for_session(conn: &Connection, session_id: &str) -> Result<Vec<CommandRun>, AppError> {
+    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM command_runs WHERE session_id = ?1 ORDER BY requested_at"))?;
+    let rows = stmt.query_map(params![session_id], from_row)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 

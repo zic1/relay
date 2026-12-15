@@ -7,7 +7,6 @@ use super::classify::Risk;
 #[serde(rename_all = "kebab-case")]
 pub enum Origin {
     User,
-    #[allow(dead_code)] // used once the agent engine (M3) requests commands
     Agent,
 }
 
@@ -100,7 +99,6 @@ impl RunStatus {
             _ => RunStatus::Interrupted,
         }
     }
-    #[cfg(test)]
     pub fn is_finished(self) -> bool {
         !matches!(self, RunStatus::AwaitingApproval | RunStatus::Running)
     }
@@ -125,6 +123,8 @@ pub struct CommandRun {
     pub workspace_id: String,
     pub workspace_name: String,
     pub origin: Origin,
+    /// The agent session that asked for it (agent commands only).
+    pub session_id: Option<String>,
     pub command: String,
     pub program: String,
     pub args: Vec<String>,

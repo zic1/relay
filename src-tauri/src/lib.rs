@@ -1,3 +1,4 @@
+mod agent;
 mod chat;
 mod commands;
 mod db;
@@ -39,7 +40,14 @@ pub fn run() {
                 Arc::clone(&providers),
                 Arc::new(commands::chat::TauriChatEvents(app.handle().clone())),
             );
-            app.manage(state::AppState::new(db, commands, providers, chat));
+            let agent = agent::service::AgentService::new(
+                Arc::clone(&db),
+                Arc::clone(&providers),
+                Arc::clone(&commands),
+                Arc::new(commands::agent::TauriAgentEvents(app.handle().clone())),
+                data_dir.join("agent"),
+            );
+            app.manage(state::AppState::new(db, commands, providers, chat, agent));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -88,7 +96,27 @@ pub fn run() {
             commands::chat::chat_send,
             commands::chat::chat_cancel,
             commands::chat::chat_retry,
+            commands::agent::agent_status,
+            commands::agent::agent_start,
+            commands::agent::agent_session_list,
+            commands::agent::agent_session_create,
+            commands::agent::agent_session_set_model,
+            commands::agent::agent_session_delete,
+            commands::agent::agent_transcript,
+            commands::agent::agent_session_log,
+            commands::agent::agent_prompt,
+            commands::agent::agent_stop,
+            commands::agent::agent_permissions_pending,
+            commands::agent::agent_permission_reply,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Relay");
+        .build(tauri::generate_context!())
+        .expect("error while building Relay")
+        .run(|app, event| {
+            // Engines are child processes: stop them with the app, never leave them behind.
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<state::AppState>() {
+                    state.agent.shutdown();
+                }
+            }
+        });
 }

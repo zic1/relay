@@ -1,5 +1,6 @@
 //! IPC handlers. Keep these thin: validate input, call a domain module, map errors.
 
+pub mod agent;
 pub mod app;
 pub mod chat;
 pub mod exec;

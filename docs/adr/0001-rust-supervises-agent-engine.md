@@ -19,6 +19,10 @@ the WebView. The engine needs provider API keys, and its HTTP server is password
 Option 2. The TS adapter (`engines/opencode`) keeps the SDK's types for mapping, but its
 transport goes through `core/ipc` to Rust instead of HTTP from the WebView.
 
+Update (M5): implemented as described, with the engine adapter in Rust (`src-tauri/src/agent/`)
+rather than a TS adapter: the WebView only sees Relay's own `AgentService` commands and events.
+Details in ADR-0008.
+
 ## Consequences
 - + Secrets stay in Rust; strict CSP keeps working; one approval authority.
 - + Engine crashes are supervised and restartable from Rust.

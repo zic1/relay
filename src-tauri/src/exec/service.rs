@@ -16,8 +16,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use rusqlite::Connection;
@@ -50,6 +50,8 @@ pub struct RequestInput<'a> {
     pub cwd: &'a str,
     pub timeout_secs: Option<u64>,
     pub origin: Origin,
+    /// The agent session asking (agent requests only).
+    pub session_id: Option<&'a str>,
 }
 
 struct Pending {
@@ -97,6 +99,8 @@ pub struct CommandService {
     db: Arc<Mutex<Connection>>,
     events: Arc<dyn ExecEvents>,
     inner: Mutex<Inner>,
+    /// Bumped and notified whenever a run reaches a final state (see `wait_finished`).
+    finished: (Mutex<u64>, Condvar),
 }
 
 /// Commands the user types run immediately (they are the user's own action). Agent commands
@@ -119,7 +123,7 @@ fn lock<T>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>, AppError> {
 
 impl CommandService {
     pub fn new(db: Arc<Mutex<Connection>>, events: Arc<dyn ExecEvents>) -> Arc<Self> {
-        Arc::new(Self { db, events, inner: Mutex::new(Inner::default()) })
+        Arc::new(Self { db, events, inner: Mutex::new(Inner::default()), finished: (Mutex::new(0), Condvar::new()) })
     }
 
     /// Records the request and applies the policy. Returns the run in its first state:
@@ -142,6 +146,7 @@ impl CommandService {
             workspace_id: input.workspace_id.to_string(),
             workspace_name: input.workspace_name.to_string(),
             origin: input.origin,
+            session_id: input.session_id.map(str::to_string),
             command: display,
             program: redact_text(&parsed.program),
             args: safe_args,
@@ -170,6 +175,7 @@ impl CommandService {
                 run.finished_at = Some(t);
                 self.audit_insert(&run)?;
                 self.events.updated(&run);
+                self.notify_finished();
                 Ok(run)
             }
             Gate::Ask => {
@@ -234,6 +240,54 @@ impl CommandService {
             let _ = self.reject(&id);
         }
         Ok(())
+    }
+
+    /// Rejects an agent session's pending requests and stops its running commands (the user
+    /// stopped the agent, or the session was deleted).
+    pub fn cancel_session(&self, session_id: &str) -> Result<(), AppError> {
+        let pending_ids: Vec<String> = {
+            let inner = lock(&self.inner)?;
+            for active in inner.active.values().filter(|a| a.run.session_id.as_deref() == Some(session_id)) {
+                active.cancel.store(true, Ordering::SeqCst);
+            }
+            inner.pending.values().filter(|p| p.run.session_id.as_deref() == Some(session_id)).map(|p| p.run.id.clone()).collect()
+        };
+        for id in pending_ids {
+            let _ = self.reject(&id);
+        }
+        Ok(())
+    }
+
+    /// Blocks until the run is decided and finished (rejected, blocked, or done running), or
+    /// until `timeout`. Returns the final detail, or the current one on timeout.
+    pub fn wait_finished(&self, id: &str, timeout: Duration) -> Result<CommandDetail, AppError> {
+        let deadline = Instant::now() + timeout;
+        let (lock_gen, cv) = &self.finished;
+        loop {
+            let generation = *lock(lock_gen)?;
+            let detail = self.detail(id)?;
+            if detail.run.status.is_finished() {
+                return Ok(detail);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ok(detail);
+            }
+            let guard = lock(lock_gen)?;
+            if *guard == generation {
+                // Bounded wait: also covers a notification that raced the check above.
+                let wait = (deadline - now).min(Duration::from_millis(500));
+                let _ = cv.wait_timeout(guard, wait);
+            }
+        }
+    }
+
+    fn notify_finished(&self) {
+        let (gen, cv) = &self.finished;
+        if let Ok(mut g) = gen.lock() {
+            *g += 1;
+        }
+        cv.notify_all();
     }
 
     /// Requests awaiting approval and commands still running, oldest first.
@@ -302,6 +356,7 @@ impl CommandService {
         run.finished_at = Some(t);
         self.audit_update(&run)?;
         self.events.updated(&run);
+        self.notify_finished();
         Ok(run)
     }
 
@@ -406,6 +461,7 @@ impl CommandService {
             inner.active.remove(&id);
         }
         self.events.updated(&run);
+        self.notify_finished();
     }
 }
 
@@ -470,6 +526,7 @@ mod tests {
                 cwd,
                 timeout_secs: timeout,
                 origin,
+                session_id: (origin == Origin::Agent).then_some("session-1"),
             })
         }
         fn set_policy(&self, read_only: ReadOnlyMode) {
@@ -779,6 +836,40 @@ mod tests {
         let f = fixture();
         let run = f.request("cargo build").unwrap();
         assert_eq!(f.stored(&run.id).origin, Origin::Agent);
+    }
+
+    #[test]
+    fn agent_commands_carry_their_session_and_can_be_listed_by_it() {
+        let f = fixture();
+        let run = f.request("cargo build").unwrap();
+        assert_eq!(f.stored(&run.id).session_id.as_deref(), Some("session-1"));
+        let listed = audit::list_for_session(&f.db.lock().unwrap(), "session-1").unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, run.id);
+    }
+
+    #[test]
+    fn cancelling_a_session_rejects_its_pending_commands_and_wakes_waiters() {
+        let f = fixture();
+        let run = f.request("cargo build").unwrap();
+        assert_eq!(run.status, RunStatus::AwaitingApproval);
+        let svc = Arc::clone(&f.svc);
+        let id = run.id.clone();
+        let waiter = std::thread::spawn(move || svc.wait_finished(&id, Duration::from_secs(10)).unwrap());
+        std::thread::sleep(Duration::from_millis(50));
+        f.svc.cancel_session("other-session").unwrap();
+        assert_eq!(f.stored(&run.id).status, RunStatus::AwaitingApproval);
+        f.svc.cancel_session("session-1").unwrap();
+        let detail = waiter.join().unwrap();
+        assert_eq!(detail.run.status, RunStatus::Rejected);
+    }
+
+    #[test]
+    fn waiting_times_out_with_the_current_state() {
+        let f = fixture();
+        let run = f.request("cargo build").unwrap();
+        let detail = f.svc.wait_finished(&run.id, Duration::from_millis(50)).unwrap();
+        assert_eq!(detail.run.status, RunStatus::AwaitingApproval);
     }
 
     #[test]

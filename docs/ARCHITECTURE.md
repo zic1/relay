@@ -27,12 +27,13 @@ decisions. Decisions with lasting consequences are recorded as ADRs in `docs/adr
 │  core/*  (domain, interfaces)            db/         SQLite (rusqlite + migrations)│
 │     │                                    terminal/   PTY sessions (portable-pty) │
 │     ▼                                    exec/       commands, approvals, audit  │
-│  core/ipc  ── invoke / events ─────────► agent_host/ supervises engine sidecar   │
+│  core/ipc  ── invoke / events ─────────► agent/      supervises engine sidecar   │
 │                                                 │                                │
 └─────────────────────────────────────────────────┼────────────────────────────────┘
                                                   │ spawn, 127.0.0.1, random password,
-                                                  │ isolated OPENCODE_CONFIG_DIR,
-                                                  │ provider keys injected via env
+                                                  │ cleared env, private XDG dirs,
+                                                  │ provider keys injected via env,
+                                                  │ commands back through Relay's MCP tool
                                                   ▼
                                     OpenCode server (sidecar binary)
                                     → talks to the provider the user chose
@@ -135,12 +136,22 @@ Rules:
 
 ## 6. Agent engine integration
 
-`AgentEngine` (see `src/core/agent/types.ts`) is the boundary. The OpenCode adapter:
-1. asks Rust to ensure the sidecar is running for a workspace (`agent_host_start`),
-2. creates sessions scoped to the workspace directory,
-3. maps OpenCode events (message parts, tool calls, permission requests, file edits) onto
-   Relay's `AgentEvent` union,
-4. forwards approvals back with `permission.reply`.
+Rust owns the engine end to end (`src-tauri/src/agent/`, ADR-0008); the WebView sees only
+`AgentService` (`src/core/agent/types.ts`) over typed commands and two events:
+1. `AgentService` (Rust) starts one OpenCode server per open workspace on demand, writes its
+   config (providers from Relay's registry, keys as `{env:…}` references, permission rules)
+   and restarts it when that config changes while no session is busy.
+2. Sessions are created in the workspace directory with Relay's chosen model; prompts, model
+   changes, stop and delete go through Rust to the engine's HTTP API.
+3. Rust reads the engine's event stream and maps it (`agent/transcript.rs`) onto
+   `AgentEvent`s: text and reasoning deltas, tool calls, permission requests, turn results.
+4. Permission requests are classified in Rust (`agent/permissions.rs`); out-of-scope edits are
+   refused without asking, the rest are shown and answered once or rejected.
+5. The engine's shell is denied. Commands come back through Relay's MCP server (`agent/mcp.rs`,
+   loopback, per-launch token) as `run_command`, and run through `CommandService` like any
+   agent command: classified, approved, audited, cancelled when the session stops.
+6. Every request and decision is written to `agent_actions`; with `command_runs` it forms the
+   session's action log.
 
 Models that lack tool calling cannot run agent mode: `canRunAgent(model)` checks capabilities
 and the UI offers chat-only mode instead of failing at runtime.
@@ -149,11 +160,12 @@ and the UI offers chat-only mode instead of failing at runtime.
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| R1 | **OpenCode SDK churn.** The SDK moved from `@opencode-ai/sdk` to `@opencode/sdk` / `@opencode/client`, with new session APIs (`location: { directory }`). More breakage is likely. | Adapter rewrites | Pin exact versions; isolate in `engines/opencode`; contract tests against a recorded event stream. |
+| R1 | **OpenCode API churn.** v2 replaced the v1 session and event APIs (`/api/session`, `location: { directory }`, `session.*` events). More breakage is likely. | Adapter rewrites | Exact version pinned by checksum; the mapping lives in `agent/transcript.rs` and `agent/permissions.rs`, with tests on recorded 2.5.1 payloads. No SDK dependency. |
 | R2 | **Sidecar packaging.** OpenCode ships as a standalone (Bun-compiled) binary. Tauri `externalBin` needs one binary per target triple, named `opencode-<triple>[.exe]`, plus code signing on macOS/Windows. | Build pipeline complexity, larger installer | Fetch-and-verify script pinned by version + checksum; CI matrix per target. |
 | R3 | **Windows behaviour** of the engine (paths, shells, PTY, line endings) gets less upstream testing than macOS/Linux. | Agent tool failures on Windows | Test Windows early (Milestone 5); normalize paths in the adapter; PowerShell vs bash detection. |
-| R4 | **Credential handling.** OpenCode normally persists provider auth to its own files in plaintext JSON. | Violates "no plaintext keys" | Isolated `OPENCODE_CONFIG_DIR`; inject keys per launch via env from the keychain; never call engine auth-persist APIs; verify on disk in tests. |
-| R5 | **Two permission systems.** OpenCode has its own allow/ask/deny config. | Silent auto-approval if misconfigured | Generate engine config with `ask` for edit/bash/webfetch; Relay policy decides; reject unknown permission types by default. |
+| R4 | **Credential handling.** OpenCode normally persists provider auth to its own files in plaintext JSON. | Violates "no plaintext keys" | Private XDG dirs per workspace; the written config holds only `{env:RELAY_KEY_n}` references, the keys live in the child's environment; engine auth APIs are never called. A test checks no key reaches the config. |
+| R5 | **Two permission systems.** OpenCode has its own allow/ask/deny config. | Silent auto-approval if misconfigured | Generated rules: everything `ask` by default; reads allowed except `.env` files; shell, execute and automation denied. Relay answers only "once" or "reject", never "always", and logs each decision. |
+| R10 | **Engine's own shell inherits the environment.** Anything the engine runs itself sees its environment, which includes the provider keys. | Key exposure through commands | The engine's shell tool is denied; commands go through Relay's `run_command` tool and `CommandService`, which runs them, after approval, from Relay's own process: its environment never holds provider keys, which exist only in the engine's. |
 | R6 | **Engine server exposure.** A localhost HTTP server is reachable by other local processes. | Local privilege abuse | Bind 127.0.0.1, random per-launch password (OpenCode supports `OPENCODE_PASSWORD`), password held only in Rust. |
 | R7 | **Provider/model drift.** The engine's model catalogue may not match Relay's registry, and capabilities differ (e.g. small Ollama models without tools). | Runtime errors mid-task | Relay's registry is authoritative; explicit capability flags; gate agent mode on `toolCalling`. |
 | R8 | **WebView differences** (WebView2 / WKWebView / WebKitGTK): fonts, scrolling, Monaco performance on Linux. | Visual/perf inconsistency | Test on all three; avoid bleeding-edge CSS; virtualize big lists. |
@@ -168,3 +180,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0005: Relay Office is a dependency-free Canvas 2D view that only consumes agent events; simulated activity is labelled as such.
 - ADR-0006: Provider keys live in the OS credential store and are write-only from the WebView; Rust is the only provider HTTP client.
 - ADR-0007: Chat streams through Rust as numbered deltas; attachments are explicit, scoped and stored as sent.
+- ADR-0008: OpenCode v2 runs as a locked-down sidecar per workspace; its commands and edits are approved in Relay.

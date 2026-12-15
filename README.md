@@ -16,7 +16,7 @@
 </p>
 
 > [!NOTE]
-> Relay is in **early development (v0.1)**. Workspaces, file editing and a built-in command terminal work today; AI chat, agents and change review are being built next. See the [roadmap](#roadmap) for exactly what exists.
+> Relay is in **early development (v0.1)**. Workspaces, file editing, a command terminal, AI chat and agents work today; change review is being built next. See the [roadmap](#roadmap) for exactly what exists.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Relay's workspace: a file explorer on the left and a Rust source file open in the editor" width="100%">
@@ -28,7 +28,7 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 
 - **Any model.** Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, local models through Ollama, or any OpenAI-compatible endpoint, all behind one interface.
 - **Honest about capabilities.** Not every model can stream or call tools. Relay records what each model can actually do and only offers features that model supports.
-- **You stay in control.** The app can only touch folders you explicitly open. Agents will have to ask before running commands or changing files, and every action is logged.
+- **You stay in control.** The app can only touch folders you explicitly open. Agents ask before running commands or changing files, and every action is logged.
 - **Local first.** Projects stay on disk, API keys live in your operating system's credential store, and nothing is sent anywhere except to the model provider you choose.
 
 ## Features
@@ -45,8 +45,8 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
 | **Providers and models** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama or any OpenAI-compatible endpoint. Test the connection, fetch the model list with what each model can do, add models by hand, correct capabilities, and pick default models for chat, agents and small tasks. API keys go straight to your operating system's credential store and can be replaced or removed, never read back. |
 | **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written, and you can stop one or try it again. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
-| **Agent command approval** | When agents arrive (M5), every command they want to run appears in the terminal with what it is, where it runs and how risky it is (read-only, write, network or destructive). It runs only after you approve it, and is kept in a redacted agent log. |
-| **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Until agents arrive (M5) the activity is simulated, and the office says so clearly. |
+| **Agents** | Give a task to an agent (<kbd>Ctrl</kbd>+<kbd>3</kbd>) running on any model you connected that can call tools. It reads the workspace on its own; every file change appears as a diff you apply or reject, and every command it wants to run shows exactly what it is, where it runs and how risky it is (read-only, write, network or destructive). Stop it at any time. The action log lists each request, decision and command result. Powered by [OpenCode](https://github.com/anomalyco/opencode), run and locked down by Relay. |
+| **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Agents with a real session show their live activity; the others are simulated, and the office says which. |
 
 ### Coming next
 
@@ -103,8 +103,11 @@ winget install --id OpenJS.NodeJS.LTS
 git clone https://github.com/zic1/relay.git
 cd relay
 npm install
+npm run fetch:opencode
 npm run tauri dev
 ```
+
+`fetch:opencode` downloads the agent engine ([OpenCode](https://github.com/anomalyco/opencode) 2.5.1) and checks it against a pinned SHA-256 before installing it into `src-tauri/binaries/`. It is needed once before building. Windows x64 is pinned today.
 
 The first launch compiles the Rust backend and takes a few minutes; later launches start in seconds.
 
@@ -131,6 +134,15 @@ Installers are written to `src-tauri/target/release/bundle/`.
 
 Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection aren't available; put multi-step tasks in a package script instead. In **Settings → Agent command permissions** you choose whether read-only agent commands need your approval and set the default timeout.
 
+### Working with an agent
+
+1. Connect a provider and pick a model that can call tools (Providers area).
+2. Open the **Agent** area, choose the model and click **New agent session**. The first session starts the agent engine for this workspace.
+3. Describe the task. The agent reads files on its own. A proposed file change appears as a diff with **Apply change** / **Reject**; a command appears with its classification and **Approve and run** / **Reject**. Read-only commands follow your setting in **Settings → Agent command permissions**.
+4. Press **Stop** to end the turn; anything still waiting for approval is rejected. **Action log** shows every request, decision and command result for the session.
+
+The agent can't use a shell, reach files outside the workspace or write inside `.git`. It talks only to the provider of the model you chose, with the key Relay passes to that one engine process.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
@@ -156,6 +168,7 @@ Relay is designed so a mistake, a misbehaving model or a compromised web page ca
 - **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
 - **Secrets in the OS keychain.** API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database, logs or the UI. Relay sends a key only over HTTPS (or to a server on your own computer), never follows redirects with it, and scrubs it from error messages.
 - **No shell, approved agent commands.** Commands run without a shell, only inside the open workspace. Commands you type run right away; anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
+- **A locked-down agent engine.** The engine runs as a separate process per workspace, bound to 127.0.0.1 with a random password, a cleared environment and its own private config folders. Its config holds no keys (they're passed to that process only) and allows only the providers you set up. Its shell tool is disabled; commands go through Relay's approval service instead, and every file change waits for you.
 
 The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [decision records](docs/adr/).
 
@@ -168,7 +181,7 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M2** | Command execution: terminal, agent approvals, timeouts and an audit log | ✅ Done |
 | **M3** | Providers and models, keychain-backed API keys | ✅ Done |
 | **M4** | Conversations: streaming chat with project context | ✅ Done |
-| **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | Planned |
+| **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | ✅ Done |
 | **M6** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
 | **M7** | Interactive terminal and a full code editor | Planned |
 | **M8** | Settings, usage tracking, installers and auto-update | Planned |
@@ -180,12 +193,13 @@ Details per milestone are in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Desktop:** [Tauri 2](https://v2.tauri.app) with a Rust backend
 - **UI:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui-style components, Lucide icons
 - **Storage:** SQLite for app data, the OS credential store for secrets
-- **Agent engine:** OpenCode (planned), behind a replaceable interface
+- **Agent engine:** OpenCode 2.5.1 as a sidecar, supervised by Rust, behind a replaceable interface
 
 ## Development
 
 | Command | What it does |
 |---|---|
+| `npm run fetch:opencode` | Download and verify the pinned agent engine (once) |
 | `npm run tauri dev` | Desktop app with hot reload |
 | `npm run dev` | UI only, in a browser (backend features show as unavailable) |
 | `npm run typecheck` | TypeScript check |

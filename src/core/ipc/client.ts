@@ -1,6 +1,17 @@
 import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AgentEventEnvelope,
+  AgentService,
+  AgentSession,
+  AgentSessionId,
+  EngineStatus,
+  EngineStatusEvent,
+  PermissionRequest,
+  SessionLog,
+  TranscriptItem,
+} from "../agent/types";
+import type {
   ChatDeltaEvent,
   Conversation,
   ConversationId,
@@ -119,6 +130,18 @@ interface Commands {
   };
   chat_cancel: { args: { messageId: MessageId }; result: Message };
   chat_retry: { args: { messageId: MessageId }; result: Message };
+  agent_status: { args: Ws; result: EngineStatus };
+  agent_start: { args: Ws; result: EngineStatus };
+  agent_session_list: { args: Ws; result: AgentSession[] };
+  agent_session_create: { args: Ws & { model: ModelRef }; result: AgentSession };
+  agent_session_set_model: { args: { sessionId: AgentSessionId; model: ModelRef }; result: AgentSession };
+  agent_session_delete: { args: { sessionId: AgentSessionId }; result: null };
+  agent_transcript: { args: { sessionId: AgentSessionId }; result: TranscriptItem[] };
+  agent_session_log: { args: { sessionId: AgentSessionId }; result: SessionLog };
+  agent_prompt: { args: { sessionId: AgentSessionId; text: string }; result: null };
+  agent_stop: { args: { sessionId: AgentSessionId }; result: null };
+  agent_permissions_pending: { args: Ws; result: PermissionRequest[] };
+  agent_permission_reply: { args: { requestId: string; approve: boolean; message: string | null }; result: null };
 }
 
 function ensureTauri() {
@@ -214,6 +237,34 @@ const conversations: ConversationService = {
   },
 };
 
+/** Must match EVENT_STATUS / EVENT_AGENT in src-tauri/src/commands/agent.rs. */
+const AGENT_STATUS_EVENT = "agent-status";
+const AGENT_EVENT = "agent-event";
+
+const agent: AgentService = {
+  status: (workspaceId) => invoke("agent_status", { workspaceId }),
+  start: (workspaceId) => invoke("agent_start", { workspaceId }),
+  list: (workspaceId) => invoke("agent_session_list", { workspaceId }),
+  create: (workspaceId, model) => invoke("agent_session_create", { workspaceId, model }),
+  setModel: (sessionId, model) => invoke("agent_session_set_model", { sessionId, model }),
+  delete: async (sessionId) => void (await invoke("agent_session_delete", { sessionId })),
+  transcript: (sessionId) => invoke("agent_transcript", { sessionId }),
+  log: (sessionId) => invoke("agent_session_log", { sessionId }),
+  prompt: async (sessionId, text) => void (await invoke("agent_prompt", { sessionId, text })),
+  stop: async (sessionId) => void (await invoke("agent_stop", { sessionId })),
+  pendingPermissions: (workspaceId) => invoke("agent_permissions_pending", { workspaceId }),
+  reply: async (requestId, approve, message) =>
+    void (await invoke("agent_permission_reply", { requestId, approve, message: message ?? null })),
+  onStatus: async (handler) => {
+    ensureTauri();
+    return listen<EngineStatusEvent>(AGENT_STATUS_EVENT, (e) => handler(e.payload));
+  },
+  onEvent: async (handler) => {
+    ensureTauri();
+    return listen<AgentEventEnvelope>(AGENT_EVENT, (e) => handler(e.payload));
+  },
+};
+
 /** Must match EVENT_UPDATED / EVENT_OUTPUT in src-tauri/src/commands/exec.rs. */
 const COMMAND_UPDATED_EVENT = "command-updated";
 const COMMAND_OUTPUT_EVENT = "command-output";
@@ -229,6 +280,7 @@ export const ipc = {
   commands,
   providers,
   conversations,
+  agent,
   onFsChanged: async (handler: (event: FsChangedEvent) => void): Promise<() => void> => {
     ensureTauri();
     return listen<FsChangedEvent>(FS_CHANGED_EVENT, (e) => handler(e.payload));

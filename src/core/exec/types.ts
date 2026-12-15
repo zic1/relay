@@ -29,6 +29,8 @@ export interface CommandRun {
   workspaceId: WorkspaceId;
   workspaceName: string;
   origin: Origin;
+  /** The agent session that asked (agent commands only). */
+  sessionId: string | null;
   command: string;
   program: string;
   args: string[];

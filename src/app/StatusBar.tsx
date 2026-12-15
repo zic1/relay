@@ -1,4 +1,8 @@
 import { SquareTerminal } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { EngineStatus } from "@/core/agent/types";
+import type { WorkspaceId } from "@/core/workspace/types";
+import { ipc } from "@/core/ipc/client";
 import { useCommands } from "@/features/commands/CommandsProvider";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { cn } from "@/lib/utils";
@@ -54,6 +58,39 @@ function CommandsItem() {
   );
 }
 
+/** The agent engine for the open workspace, as Rust reports it. */
+function EngineItem({ workspaceId }: { workspaceId: WorkspaceId }) {
+  const [status, setStatus] = useState<EngineStatus | null>(null);
+  useEffect(() => {
+    if (!ipc.isAvailable()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    setStatus(null);
+    ipc.agent.status(workspaceId).then((s) => !disposed && setStatus(s), () => undefined);
+    void ipc.agent
+      .onStatus((e) => e.workspaceId === workspaceId && setStatus(e.status))
+      .then((u) => (disposed ? u() : (unlisten = u)), () => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [workspaceId]);
+  if (!status) return null;
+  const label: Record<EngineStatus["state"], string> = {
+    missing: "Agent engine: not installed",
+    stopped: "Agent engine: idle",
+    starting: "Agent engine: starting…",
+    ready: "Agent engine: ready",
+    crashed: "Agent engine: stopped",
+  };
+  return (
+    <Item>
+      <Dot tone={status.state === "ready" ? "ok" : status.state === "crashed" || status.state === "missing" ? "error" : "idle"} />
+      {label[status.state]}
+    </Item>
+  );
+}
+
 export function StatusBar({ appInfo }: { appInfo: AppInfoState }) {
   const { current } = useWorkspace();
   return (
@@ -67,7 +104,7 @@ export function StatusBar({ appInfo }: { appInfo: AppInfoState }) {
           {current ? current.name : "No workspace open"}
         </Item>
         {current && <CommandsItem />}
-        <Item>Agent engine: not set up</Item>
+        {current && <EngineItem key={current.id} workspaceId={current.id} />}
       </div>
       <div className="flex items-center">
         {appInfo.status === "ready" && (

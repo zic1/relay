@@ -86,6 +86,8 @@ export class SimulatedAgentSource implements OfficeEventSource {
   private paused = false;
   private clock = 0;
   private queues = new Map<string, { at: number; step: Step }[]>();
+  /** Agents driven by a real session: never scripted. */
+  private live = new Set<string>();
 
   constructor(private agents: () => AgentProfile[]) {}
 
@@ -106,10 +108,16 @@ export class SimulatedAgentSource implements OfficeEventSource {
     this.paused = paused;
   }
 
+  /** Hands these agents over to real sessions (and stops whatever they were pretending to do). */
+  setLive(ids: Iterable<string>) {
+    this.live = new Set(ids);
+    for (const id of this.live) this.queues.delete(id);
+  }
+
   private tick(ms: number) {
     if (this.paused || !this.publish) return;
     this.clock += ms;
-    const agents = this.agents();
+    const agents = this.agents().filter((a) => !this.live.has(a.id));
     for (const agent of agents) {
       let queue = this.queues.get(agent.id);
       if (!queue?.length) {
