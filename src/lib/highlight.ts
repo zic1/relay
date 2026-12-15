@@ -101,9 +101,39 @@ export function languageOf(lang: string): string {
   return lang.trim().toLowerCase().split(/[\s{]/)[0] ?? "";
 }
 
-export function highlight(lang: string, text: string): Token[] {
+/** Grammar keys for file names and extensions that don't match a key themselves. */
+const FILE_LANGUAGES: Record<string, string> = {
+  mts: "ts",
+  cts: "ts",
+  hh: "cpp",
+  hxx: "cpp",
+  psm1: "ps1",
+  psd1: "ps1",
+  bashrc: "sh",
+  zshrc: "sh",
+  env: "sh",
+  gitignore: "sh",
+  lock: "toml",
+  dockerfile: "dockerfile",
+  makefile: "makefile",
+  htm: "html",
+  xhtml: "html",
+};
+
+/** The grammar to use for a file, from its name; "" when there is none. */
+export function languageForPath(path: string): string {
+  const name = (path.split("/").pop() ?? "").toLowerCase();
+  if (name === "dockerfile" || name.startsWith("dockerfile.")) return "dockerfile";
+  if (name === "makefile") return "makefile";
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
+  const key = FILE_LANGUAGES[ext] ?? ext;
+  return GRAMMARS[key] ? key : "";
+}
+
+/** Splits `text` into tokens. Text longer than `maxChars` stays one plain token. */
+export function highlight(lang: string, text: string, maxChars = MAX_HIGHLIGHT_CHARS): Token[] {
   const g = GRAMMARS[languageOf(lang)];
-  if (!g || text.length > MAX_HIGHLIGHT_CHARS) return [{ kind: "plain", text }];
+  if (!g || text.length > maxChars) return [{ kind: "plain", text }];
   const out: Token[] = [];
   const push = (kind: TokenKind, s: string) => {
     if (!s) return;

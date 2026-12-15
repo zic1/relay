@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { ipc } from "@/core/ipc/client";
 import { errorMessage } from "@/core/ipc/errors";
 import type { CommandId, CommandOutputEvent, CommandRun, ExecPolicy, OutputChunk } from "@/core/exec/types";
+import type { TerminalId } from "@/core/terminal/types";
 import { isLive } from "@/core/exec/types";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 
@@ -20,6 +21,9 @@ interface CommandsContextValue {
   outputs: Record<string, OutputChunk[] | undefined>;
   panelOpen: boolean;
   setPanelOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
+  /** The panel's visible tab: the Commands log or one interactive terminal. */
+  panelTab: PanelTab;
+  setPanelTab: (tab: PanelTab) => void;
   submit: (command: string, cwd: string) => Promise<CommandRun>;
   approve: (id: CommandId) => Promise<void>;
   reject: (id: CommandId) => Promise<void>;
@@ -32,6 +36,8 @@ interface CommandsContextValue {
   policy: ExecPolicy | null;
   setPolicy: (policy: ExecPolicy) => Promise<void>;
 }
+
+export type PanelTab = "commands" | TerminalId;
 
 const CommandsContext = createContext<CommandsContextValue | null>(null);
 
@@ -58,6 +64,7 @@ export function CommandsProvider({ children }: { children: React.ReactNode }) {
   const [byId, setById] = useState<Record<string, CommandRun>>({});
   const [outputs, setOutputs] = useState<Record<string, OutputChunk[] | undefined>>({});
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<PanelTab>("commands");
   const [busyId, setBusyId] = useState<CommandId | null>(null);
   const [actionError, setActionError] = useState<{ id: CommandId; message: string } | null>(null);
   const [policy, setPolicyState] = useState<ExecPolicy | null>(null);
@@ -173,13 +180,16 @@ export function CommandsProvider({ children }: { children: React.ReactNode }) {
 
   // An agent asking for approval opens the panel so the request is seen.
   useEffect(() => {
-    if (pendingCount > 0) setPanelOpen(true);
+    if (pendingCount > 0) {
+      setPanelOpen(true);
+      setPanelTab("commands");
+    }
   }, [pendingCount]);
 
   // Ctrl+` toggles the panel (like most editors).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "`") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "Backquote") {
         e.preventDefault();
         setPanelOpen((open) => !open);
       }
@@ -197,6 +207,8 @@ export function CommandsProvider({ children }: { children: React.ReactNode }) {
       outputs,
       panelOpen,
       setPanelOpen,
+      panelTab,
+      setPanelTab,
       submit,
       approve: (id) => act(id, ipc.commands.approve),
       reject: (id) => act(id, ipc.commands.reject),
@@ -208,7 +220,7 @@ export function CommandsProvider({ children }: { children: React.ReactNode }) {
       policy,
       setPolicy,
     }),
-    [available, runs, pendingCount, runningCount, outputs, panelOpen, submit, act, clear, busyId, actionError, policy, setPolicy],
+    [available, runs, pendingCount, runningCount, outputs, panelOpen, panelTab, submit, act, clear, busyId, actionError, policy, setPolicy],
   );
 
   return <CommandsContext.Provider value={value}>{children}</CommandsContext.Provider>;

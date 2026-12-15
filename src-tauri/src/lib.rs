@@ -6,13 +6,14 @@ mod error;
 mod exec;
 mod providers;
 mod state;
+mod terminal;
 mod workspace;
 
 pub use error::AppError;
 
 use std::sync::{Arc, Mutex};
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -47,11 +48,36 @@ pub fn run() {
                 Arc::new(commands::agent::TauriAgentEvents(app.handle().clone())),
                 data_dir.join("agent"),
             );
-            app.manage(state::AppState::new(db, commands, providers, chat, agent));
+            let terminals = terminal::service::TerminalService::new(Arc::new(
+                commands::terminal::TauriTerminalEvents(app.handle().clone()),
+            ));
+            app.manage(state::AppState::new(
+                db, commands, providers, chat, agent, terminals,
+            ));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Unsaved edits: ask in the WebView instead of closing (it calls app_quit after).
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let unsaved = window
+                    .try_state::<state::AppState>()
+                    .is_some_and(|s| s.has_unsaved());
+                if unsaved {
+                    api.prevent_close();
+                    let _ = window.emit(commands::app::EVENT_CLOSE_REQUESTED, ());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
+            commands::app::app_set_unsaved,
+            commands::app::app_quit,
+            commands::terminal::terminal_create,
+            commands::terminal::terminal_list,
+            commands::terminal::terminal_snapshot,
+            commands::terminal::terminal_write,
+            commands::terminal::terminal_resize,
+            commands::terminal::terminal_close,
             commands::workspace::workspace_pick,
             commands::workspace::workspace_open,
             commands::workspace::workspace_close,
@@ -118,6 +144,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<state::AppState>() {
                     state.agent.shutdown();
+                    state.terminals.shutdown();
                 }
             }
         });

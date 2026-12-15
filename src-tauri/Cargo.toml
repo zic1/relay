@@ -34,6 +34,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock", "s
 keyring = "4.2.0"
 # Blocking HTTP client for provider APIs (rustls TLS, no async runtime of its own).
 ureq = "3.6.0"
+portable-pty = "0.9.0"
 
 [profile.release]
 codegen-units = 1

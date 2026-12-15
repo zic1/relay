@@ -64,7 +64,7 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
   (rejects anything still waiting), action log of every request, decision and command.
 - Relay Office shows live sessions on office agents; the rest stay simulated and labelled.
 - Tested on Windows against a scripted model (commands, edits, reject, stop, denied shell).
-- Later: per-turn change sets in the M7 review, engine builds for macOS/Linux, model
+- Later: per-turn change sets in the M8 review, engine builds for macOS/Linux, model
   capability checks against the engine's own catalogue.
 
 ## M6 — Real AI conversations (done)
@@ -84,14 +84,26 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Verified end to end against a real OpenAI-compatible provider (send, instructions, edit,
   regenerate, model switch, stop) through Relay's own backend; tests cover the rest with fakes.
 
-## M7 — Change review
+## M7 — Interactive terminal and editing (done)
+- Terminal tabs beside the Commands log: a real shell (pwsh / PowerShell / cmd, or `$SHELL`)
+  on a PTY (portable-pty, ConPTY on Windows) drawn by xterm.js. Input, colours, scrollback,
+  resizing, Ctrl+C and other control keys, long-running programs, exit codes, several tabs.
+- Rust picks the shell and starts it in the open workspace's root; the UI can't choose a
+  program, arguments or folder. Terminals are user-only: agents still go through M2 approvals.
+  Process trees end with the tab, the workspace or Relay; an elevated Relay is labelled.
+- Editor: line numbers, syntax highlighting, Tab/Shift+Tab indent, auto-indent, normal undo,
+  cursor position, line endings preserved, live reload of clean files after outside changes
+  (terminal included), conflict banners for edited ones, a check on window focus, and a
+  Save / Discard / Cancel prompt before closing the window with unsaved edits (ADR-0010).
+- Tested: PTY lifecycle in Rust (13 tests on real shells) and by hand in the running app on
+  Windows (commands, Ctrl+C, exit codes, tabs, terminal-driven file changes, conflicts,
+  CRLF files, close guard).
+- Later: Unix process-group handling is written but tested on Windows only; terminals don't
+  survive quitting Relay.
+
+## M8 — Change review
 - Git status/diff via `git2` (fallback to CLI); per-file and per-hunk accept/reject.
 - Unified and side-by-side diff views; agent change sets grouped per turn.
-
-## M8 — Interactive terminal and editing
-- Interactive PTY terminal (portable-pty + xterm.js) for programs that need input; reuses the
-  M2 policy and audit log.
-- Editable files (CodeMirror 6 or Monaco — decide in an ADR on bundle size and Linux perf).
 
 ## M9 — Settings, usage and polish
 - Appearance, permission rules editor, storage management, token/usage stats per provider.

@@ -16,7 +16,7 @@
 </p>
 
 > [!NOTE]
-> Relay is in **early development (v0.1)**. Workspaces, file editing, a command terminal, AI chat and agents work today; change review is being built next. See the [roadmap](#roadmap) for exactly what exists.
+> Relay is in **early development (v0.1)**. Workspaces, a code editor, interactive terminals, AI chat and agents work today; change review is being built next. See the [roadmap](#roadmap) for exactly what exists.
 
 <p align="center">
   <img src="docs/images/workspace.png" alt="Relay's workspace: a file explorer on the left and a Rust source file open in the editor" width="100%">
@@ -39,10 +39,10 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 |---|---|
 | **Workspaces** | Open any folder with the native folder picker. Recent workspaces are remembered, and you can revoke access to any of them. |
 | **File explorer** | Lazy-loading tree that dims anything matched by `.gitignore`, and updates live when files change on disk. |
-| **Editing** | Create, rename (F2), edit and save (Ctrl+S) files. Deletes go to the Recycle Bin / Trash, never straight to oblivion. |
+| **Editing** | Create, rename (F2), edit and save (Ctrl+S) files in an editor with line numbers, syntax highlighting, Tab / Shift+Tab indentation and auto-indent. Line endings stay as they were. Files changed by a terminal or another app reload by themselves; closing Relay with unsaved edits asks first. Deletes go to the Recycle Bin / Trash, never straight to oblivion. |
 | **Conflict-safe saves** | If a file changes on disk while you're editing it, Relay stops and lets you discard your edits or overwrite, instead of silently clobbering either version. |
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
-| **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
+| **Terminal** | Open real shell tabs (PowerShell, cmd, or your `$SHELL`) in the panel under the workspace (<kbd>Ctrl</kbd>+<kbd>`</kbd>, new tab with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd>). They start in the workspace folder and handle interactive programs, colours, resizing and <kbd>Ctrl</kbd>+<kbd>C</kbd>. Beside them, the **Commands** tab runs single commands without a shell and is where agent commands wait for your approval. |
 | **Providers and models** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama or any OpenAI-compatible endpoint. Test the connection, fetch the model list with what each model can do, add models by hand, correct capabilities, and pick default models for chat, agents and small tasks. API keys go straight to your operating system's credential store and can be replaced or removed, never read back. |
 | **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written; stop one, regenerate it, or edit an earlier message and ask again. Switch models mid-conversation without losing history, and give each conversation standing instructions. Long conversations are trimmed to fit the model's context window, oldest messages first, and the answer tells you so. Code blocks are highlighted and copyable. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
 | **Agents** | Give a task to an agent (<kbd>Ctrl</kbd>+<kbd>3</kbd>) running on any model you connected that can call tools. It reads the workspace on its own; every file change appears as a diff you apply or reject, and every command it wants to run shows exactly what it is, where it runs and how risky it is (read-only, write, network or destructive). Stop it at any time. The action log lists each request, decision and command result. Powered by [OpenCode](https://github.com/anomalyco/opencode), run and locked down by Relay. |
@@ -126,13 +126,17 @@ Installers are written to `src-tauri/target/release/bundle/`.
 3. **Manage files.** Use the explorer toolbar to create files and folders, or hover a row for rename and delete.
 4. **Switch projects.** Close the workspace (✕ in the explorer header) to return to your recent list. Hover a recent project and click ✕ to remove Relay's access; your files are never touched.
 
-### Running commands
+### Using the terminal
 
-1. Open the **terminal** panel from the status bar or with <kbd>Ctrl</kbd>+<kbd>`</kbd>.
-2. Type a command such as `git status` or `npm run build`. Relay warns you while typing if it's something it won't run.
-3. Press <kbd>Enter</kbd>. The command runs right away and its output streams into the panel; press **Stop** to cancel it. Use the eraser button to clear the scrollback.
+1. Open the panel from the status bar or with <kbd>Ctrl</kbd>+<kbd>`</kbd>, then click **+** (or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd>) for a new terminal. It starts in the workspace folder with your usual shell.
+2. Use it like any terminal: interactive programs, pipes, history and colours work. <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts (or copies, when text is selected); <kbd>Ctrl</kbd>+<kbd>V</kbd> pastes.
+3. Open more tabs with **+**; switch with a click or the arrow keys. Closing a tab ends its shell and everything it started. When a shell exits, its tab shows the exit code and keeps the output.
 
-Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection aren't available; put multi-step tasks in a package script instead. In **Settings → Agent command permissions** you choose whether read-only agent commands need your approval and set the default timeout.
+What you type in a terminal runs with your own rights, as in any terminal, so take the same care. Agents can't use these terminals.
+
+### Running single commands
+
+The **Commands** tab runs one command at a time directly, without a shell, and is where agent requests wait for approval. Type a command such as `git status` and press <kbd>Enter</kbd>; Relay warns you while typing if it's something it won't run. Pipes (`|`), `&&` and redirection aren't available there; use a terminal tab instead. In **Settings → Agent command permissions** you choose whether read-only agent commands need your approval and set the default timeout.
 
 ### Chat or agent?
 
@@ -165,7 +169,9 @@ The agent can't use a shell, reach files outside the workspace or write inside `
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the open file |
 | <kbd>Ctrl</kbd>+<kbd>`</kbd> | Show or hide the terminal panel |
-| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next command in the command field |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd> | New terminal |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | In the editor: indent / outdent the selected lines |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous / next command in the Commands field |
 | <kbd>F2</kbd> | Rename the selected file or folder |
 | <kbd>Delete</kbd> | Move the selected item to the Recycle Bin / Trash (asks first) |
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> | Confirm / cancel a name you're typing |
@@ -181,7 +187,8 @@ Relay is designed so a mistake, a misbehaving model or a compromised web page ca
 - **Scoped paths, checked in Rust.** Every path is resolved (symlinks included) and must stay inside the workspace root. `..`, drive letters and Windows alternate data streams are rejected outright.
 - **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
 - **Secrets in the OS keychain.** API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database, logs or the UI. Relay sends a key only over HTTPS (or to a server on your own computer), never follows redirects with it, and scrubs it from error messages.
-- **No shell, approved agent commands.** Commands run without a shell, only inside the open workspace. Commands you type run right away; anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
+- **Approved agent commands.** Agent commands run without a shell, only inside the open workspace. Anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
+- **Terminals are yours alone.** Only you can open a terminal or type into one; agents have no access to them. Relay chooses the shell and starts it in the workspace folder, never with more rights than Relay itself has (an administrator Relay is labelled), and without Relay's engine settings in its environment. Provider keys are never in that environment. Closing the tab, the workspace or Relay ends the shell and everything it started.
 - **A locked-down agent engine.** The engine runs as a separate process per workspace, bound to 127.0.0.1 with a random password, a cleared environment and its own private config folders. Its config holds no keys (they're passed to that process only) and allows only the providers you set up. Its shell tool is disabled; commands go through Relay's approval service instead, and every file change waits for you.
 
 The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [decision records](docs/adr/).
@@ -197,8 +204,8 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M4** | Conversations: streaming chat with project context | ✅ Done |
 | **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | ✅ Done |
 | **M6** | Real AI conversations: context limits, instructions, edit and regenerate, highlighted code | ✅ Done |
-| **M7** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
-| **M8** | Interactive terminal and a full code editor | Planned |
+| **M7** | Interactive terminals and a better editor: PTY shells, highlighting, live reload, close guard | ✅ Done |
+| **M8** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
 | **M9** | Settings, usage tracking, installers and auto-update | Planned |
 
 Details per milestone are in [docs/ROADMAP.md](docs/ROADMAP.md).

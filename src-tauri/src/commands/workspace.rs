@@ -83,6 +83,7 @@ pub fn workspace_open(
 pub fn workspace_close(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
     state.agent.close_workspace(&id);
+    state.terminals.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     Ok(())
 }
@@ -97,6 +98,7 @@ pub fn workspace_list_recent(state: State<'_, AppState>) -> Result<Vec<Workspace
 pub fn workspace_forget(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.open_workspaces()?.remove(&id);
     state.agent.close_workspace(&id);
+    state.terminals.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     registry::forget(&*state.db()?, &id)
 }

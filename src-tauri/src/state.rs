@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
@@ -7,6 +8,7 @@ use crate::agent::service::AgentService;
 use crate::chat::service::ChatService;
 use crate::exec::service::CommandService;
 use crate::providers::service::ProviderService;
+use crate::terminal::service::TerminalService;
 use crate::workspace::scope::Scope;
 use crate::workspace::watcher::WorkspaceWatcher;
 use crate::AppError;
@@ -35,6 +37,10 @@ pub struct AppState {
     pub chat: Arc<ChatService>,
     /// Agent sessions and their engines (one per open workspace).
     pub agent: Arc<AgentService>,
+    /// Interactive terminals (user-started shells on PTYs).
+    pub terminals: Arc<TerminalService>,
+    /// An editor in the WebView has unsaved changes.
+    unsaved: AtomicBool,
     /// Workspaces opened in this run. File commands only work on these.
     open: Mutex<HashMap<String, OpenWorkspace>>,
 }
@@ -46,6 +52,7 @@ impl AppState {
         providers: Arc<ProviderService>,
         chat: Arc<ChatService>,
         agent: Arc<AgentService>,
+        terminals: Arc<TerminalService>,
     ) -> Self {
         Self {
             db,
@@ -53,8 +60,18 @@ impl AppState {
             providers,
             chat,
             agent,
+            terminals,
+            unsaved: AtomicBool::new(false),
             open: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn set_unsaved(&self, unsaved: bool) {
+        self.unsaved.store(unsaved, Ordering::SeqCst);
+    }
+
+    pub fn has_unsaved(&self) -> bool {
+        self.unsaved.load(Ordering::SeqCst)
     }
 
     pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {

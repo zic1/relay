@@ -1,10 +1,13 @@
 import { AlertTriangle, FileWarning, Loader2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ipc } from "@/core/ipc/client";
 import { toIpcError } from "@/core/ipc/errors";
 import type { FileContent, WorkspaceId, WorkspacePath } from "@/core/workspace/types";
+import { languageForPath } from "@/lib/highlight";
 import { cn } from "@/lib/utils";
+import { CodeEditor } from "./CodeEditor";
+import { detectLineEnding, toEditorText, toFileText } from "./lineEndings";
 import { isWithin } from "./paths";
 
 type LoadState =
@@ -25,9 +28,10 @@ interface FileEditorProps {
 }
 
 /**
- * Plain-text editor with conflict-safe saving. Every save sends the hash that was read;
- * Rust refuses the write if the file changed on disk in the meantime.
- * (A code editor with highlighting replaces the textarea in M8.)
+ * File editor with conflict-safe saving. Every save sends the hash that was read; Rust refuses
+ * the write if the file changed on disk in the meantime. Changes made elsewhere (terminal,
+ * agents, other apps) arrive through the workspace watcher and are re-checked whenever Relay
+ * regains focus, so an unchanged editor never shows stale text and an edited one says so.
  */
 export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEditorProps) {
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
@@ -35,24 +39,58 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
   const [disk, setDisk] = useState<DiskState>("in-sync");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [cursor, setCursor] = useState({ line: 1, column: 1 });
+  const language = useMemo(() => languageForPath(path), [path]);
 
   const file = load.status === "ready" ? load.file : null;
-  const dirty = file?.text != null && draft !== file.text;
+  // The editor works in "\n"; the file keeps its own line ending (see lineEndings.ts).
+  const original = useMemo(() => (file?.text == null ? null : toEditorText(file.text)), [file]);
+  const lineEnding = useMemo(() => detectLineEnding(file?.text ?? ""), [file]);
+  const dirty = original != null && draft !== original;
   const stateRef = useRef({ file, dirty, saving });
   stateRef.current = { file, dirty, saving };
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
+  /** Compares the editor with the file on disk: reloads a clean editor, flags an edited one. */
+  const recheck = useCallback(async () => {
+    const { file: current, dirty: isDirty, saving: isSaving } = stateRef.current;
+    if (isSaving || !current) return;
+    try {
+      const latest = await ipc.files.readFile(workspaceId, path);
+      if (latest.sha256 === current.sha256) return;
+      if (isDirty) setDisk("changed");
+      else {
+        setLoad({ status: "ready", file: latest });
+        setDraft(toEditorText(latest.text ?? ""));
+        setDisk("in-sync");
+      }
+    } catch (err) {
+      if (toIpcError(err).kind === "not-found") {
+        if (isDirty) setDisk("deleted");
+        else setLoad({ status: "missing" });
+      }
+    }
+  }, [workspaceId, path]);
+
+  // The watcher can miss changes (network drives, sleep); look again when Relay regains focus.
+  useEffect(() => {
+    const onFocus = () => void recheck();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [recheck]);
+
   const read = useCallback(async () => {
     try {
       const content = await ipc.files.readFile(workspaceId, path);
       setLoad({ status: "ready", file: content });
-      setDraft(content.text ?? "");
+      setDraft(toEditorText(content.text ?? ""));
       setDisk("in-sync");
       setSaveError(null);
     } catch (err) {
       const e = toIpcError(err);
       setLoad(e.kind === "not-found" ? { status: "missing" } : { status: "error", message: e.message });
+      setDisk("in-sync");
     }
   }, [workspaceId, path]);
 
@@ -69,25 +107,16 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
       .onFsChanged(async (event) => {
         // A change to the file itself or to any folder above it (e.g. the folder was deleted).
         if (event.workspaceId !== workspaceId || !event.paths.some((p) => isWithin(path, p))) return;
-        const { file: current, dirty: isDirty, saving: isSaving } = stateRef.current;
-        if (isSaving) return; // our own write; the save result updates state
-        if (!isDirty) {
-          void read();
-          return;
-        }
-        try {
-          const latest = await ipc.files.readFile(workspaceId, path);
-          if (latest.sha256 !== current?.sha256) setDisk("changed");
-        } catch (err) {
-          if (toIpcError(err).kind === "not-found") setDisk("deleted");
-        }
+        // Our own write is ignored (the save result updates state); anything else is
+        // reloaded if the editor is clean, or flagged if it has unsaved edits.
+        void recheck();
       })
       .then((fn) => (disposed ? fn() : (unlisten = fn)));
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, [workspaceId, path, read]);
+  }, [workspaceId, path, recheck]);
 
   const save = useCallback(
     async (overwrite = false): Promise<boolean> => {
@@ -106,7 +135,7 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
             expected = null; // recreate a deleted file
           }
         }
-        const written = await ipc.files.writeFile(workspaceId, path, draft, expected);
+        const written = await ipc.files.writeFile(workspaceId, path, toFileText(draft, lineEnding), expected);
         setLoad({ status: "ready", file: written });
         setDisk("in-sync");
         return true;
@@ -119,29 +148,17 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
         setSaving(false);
       }
     },
-    [workspaceId, path, draft],
+    [workspaceId, path, draft, lineEnding],
   );
 
   useEffect(() => {
     saveRef.current = () => save(false);
   }, [save, saveRef]);
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      if (dirty && disk === "in-sync") void save();
-      return;
-    }
-    if (e.key === "Tab" && !e.shiftKey) {
-      e.preventDefault();
-      const el = e.currentTarget;
-      const indentUnit = /\n\t/.test(draft) ? "\t" : "  ";
-      const { selectionStart: s, selectionEnd: end } = el;
-      const next = draft.slice(0, s) + indentUnit + draft.slice(end);
-      setDraft(next);
-      requestAnimationFrame(() => el.setSelectionRange(s + indentUnit.length, s + indentUnit.length));
-    }
+  const onSaveShortcut = () => {
+    if (dirty && disk === "in-sync" && !saving) void save();
   };
+  const onCursor = useCallback((line: number, column: number) => setCursor({ line, column }), []);
 
   return (
     <div className="anim-rise flex min-h-0 min-w-0 flex-1 flex-col">
@@ -150,6 +167,11 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
           {path}
           {dirty && <span className="anim-pop ml-2 inline-block text-warning" aria-label="Unsaved changes">●</span>}
         </div>
+        {file?.text != null && (
+          <span className="hidden shrink-0 font-mono text-2xs text-subtle-foreground md:inline" aria-live="off">
+            Ln {cursor.line}, Col {cursor.column} · {lineEnding === "\r\n" ? "CRLF" : "LF"} · {language || "text"}
+          </span>
+        )}
         {file?.text != null && (
           <Button size="sm" variant={dirty ? "primary" : "secondary"} disabled={!dirty || saving || disk !== "in-sync"} onClick={() => void save()}>
             {saving && <Loader2 className="animate-spin" />}
@@ -166,7 +188,7 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
               ? "This file changed on disk while you were editing it."
               : "This file was deleted on disk while you were editing it."}
           </span>
-          <Button size="sm" variant="secondary" onClick={() => void read()} disabled={disk === "deleted"}>
+          <Button size="sm" variant="secondary" onClick={() => void read()}>
             Discard my changes
           </Button>
           <Button size="sm" variant="secondary" onClick={() => void save(true)}>
@@ -197,19 +219,13 @@ export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEd
           </Centered>
         )}
         {file?.text != null && (
-          <textarea
-            aria-label={`Contents of ${path}`}
+          <CodeEditor
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            wrap="off"
-            className={cn(
-              "block h-full w-full resize-none bg-background px-4 py-3 font-mono text-[12.5px] leading-[1.6] text-foreground outline-none",
-              "[tab-size:4]",
-            )}
+            onChange={setDraft}
+            language={language}
+            label={`Contents of ${path}`}
+            onSave={onSaveShortcut}
+            onCursor={onCursor}
           />
         )}
       </div>

@@ -1,7 +1,9 @@
 import { FileText, X } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
+import { useNavigation } from "@/app/navigation";
+import { ipc } from "@/core/ipc/client";
 import { Button } from "@/components/ui/button";
 import { CommandPanel } from "@/features/commands/CommandPanel";
 import { useCommands } from "@/features/commands/CommandsProvider";
@@ -43,6 +45,29 @@ function OpenWorkspace({ onClose }: { onClose: () => void }) {
   /** A file the user asked to open while the current one has unsaved changes. */
   const [pending, setPending] = useState<{ path: WorkspacePath | null; then?: () => void } | null>(null);
   const saveRef = useRef<(() => Promise<boolean>) | null>(null);
+  const { navigate } = useNavigation();
+
+  // Closing the window with unsaved edits asks first (Rust holds the close until we answer).
+  useEffect(() => {
+    if (!ipc.isAvailable()) return;
+    void ipc.setUnsaved(dirty).catch(() => undefined);
+  }, [dirty]);
+  useEffect(() => () => void ipc.setUnsaved(false).catch(() => undefined), []);
+  useEffect(() => {
+    if (!ipc.isAvailable()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void ipc
+      .onCloseRequested(() => {
+        navigate("workspace");
+        setPending({ path: null, then: () => void ipc.quit() });
+      })
+      .then((u) => (disposed ? u() : (unlisten = u)));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [navigate]);
 
   const requestOpen = useCallback(
     (path: WorkspacePath | null, then?: () => void) => {
@@ -127,7 +152,8 @@ function OpenWorkspace({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-      {panelOpen && <CommandPanel workspaceId={current.id} workspaceName={current.name} />}
+      {/* Stays mounted while hidden so terminals keep their screens and scrollback. */}
+      <CommandPanel workspaceId={current.id} workspaceName={current.name} open={panelOpen} />
     </div>
   );
 }

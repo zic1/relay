@@ -59,6 +59,7 @@ relay/
 │  │  ├─ workspace/
 │  │  ├─ conversations/
 │  │  ├─ agent/
+│  │  ├─ terminal/            xterm.js views of Rust PTY sessions (ADR-0010)
 │  │  ├─ review/
 │  │  ├─ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
 │  │  ├─ providers/
@@ -69,9 +70,10 @@ relay/
 │  │  ├─ providers/            provider kinds, config, ProviderAdapter interface
 │  │  ├─ agent/                AgentEngine / AgentSession interfaces, action log
 │  │  ├─ workspace/            workspace, file tree, change set types
+│  │  ├─ terminal/             terminal session, output and service types
 │  │  └─ ipc/                  typed wrappers around Tauri invoke/events
 │  ├─ components/ui/           shadcn/ui primitives (owned source, restyled)
-│  ├─ lib/                     small utilities
+│  ├─ lib/                     small utilities (incl. the dependency-free syntax highlighter)
 │  └─ styles/                  Tailwind entry + design tokens
 ├─ src-tauri/                  Rust core
 │  ├─ src/
@@ -83,8 +85,8 @@ relay/
 │  │  ├─ exec/                 parse, classify, policy, redact, runner, service, audit (ADR-0004)
 │  │  ├─ providers/            secrets (keyring), HTTP client, per-protocol adapters and chat, model store (ADR-0006)
 │  │  ├─ chat/                 conversations, messages, attachments, streaming answers (ADR-0007)
+│  │  ├─ terminal/             interactive shells on PTYs: shell choice, sessions, scrollback (ADR-0010)
 │  │  └─ commands/             IPC handlers (thin; delegate to domain modules)
-│  │     (planned: terminal/, agent_host/)
 │  ├─ capabilities/            Tauri 2 permission sets (least privilege)
 │  └─ tauri.conf.json
 └─ (planned) engines/opencode/ adapter package + sidecar fetch script
@@ -132,7 +134,15 @@ Rules:
 - **Egress.** Project content leaves the machine only inside a request to the provider bound to
   the active session. In conversations that means files the user attached, read by Rust through
   the workspace scope and sent to the conversation's model only (ADR-0007). No telemetry by default.
-- **CSP.** Strict `default-src 'self'`; no remote scripts; IPC only.
+- **Interactive terminals** (ADR-0010, `src-tauri/src/terminal`). Created only by the user
+  through `terminal_*` IPC; the WebView names an open workspace, Rust picks the shell and starts
+  it in that workspace's root. Typed input is the user's own interactive execution and isn't
+  classified; agents have no route to terminals, so their commands still need M2 approval.
+  Shells run with Relay's rights (an elevated Relay is shown as such), without Relay's engine
+  settings in their environment, and their process trees are killed when the tab, the
+  workspace or Relay closes.
+- **CSP and prototype freeze.** Strict `default-src 'self'`; no remote scripts; IPC only;
+  `Object.prototype` frozen (`freezePrototype`).
 
 ## 6. Chat and agent are separate paths
 
@@ -148,7 +158,31 @@ Chat never starts the engine and has no path to the command runner or the file-w
 commands, so a conversation can't do anything but answer. The two share only the provider
 registry and the credential store.
 
-## 7. Agent engine integration
+## 7. Terminal and editor
+
+**PTY lifecycle.** `terminal_create(workspaceId, cols, rows)` → `TerminalService::create`
+opens a PTY, spawns the shell in the workspace root and starts two threads. The reader streams
+output as `terminal-output` events numbered per terminal (`seq`) and keeps 512 KB of
+scrollback; the waiter records the exit code, closes the PTY and emits `terminal-updated`.
+Input (`terminal_write`) and size changes (`terminal_resize`) go straight to the PTY. A view
+that mounts late calls `terminal_snapshot` (scrollback + `nextSeq`), applies queued events
+from there and reloads if it ever sees a gap. Ending: `terminal_close`, `workspace_close`,
+`workspace_forget`, app exit and `Drop` all kill the shell's process tree (`taskkill /T` on
+Windows, the process group on Unix). An ended terminal stays listed with its exit code and
+output until its tab is closed.
+
+**Panel.** The panel under the workspace has a **Commands** tab (the M2 log, agent approval
+cards, single commands) and one tab per terminal. It stays mounted while hidden, so terminals
+keep their screens; pending agent approvals still pull it open on the Commands tab.
+
+**Editor.** `CodeEditor` is a native textarea over a highlighted copy of its text plus a
+line-number gutter. `FileEditor` keeps M1's conflict-safe save (Rust refuses a write whose
+expected hash no longer matches), reloads a clean file when the watcher reports a change
+(terminal commands included), flags an edited one with Discard / Overwrite, re-checks on window
+focus, preserves the file's line endings, and reports unsaved edits to Rust so closing the
+window asks first.
+
+## 8. Agent engine integration
 
 Rust owns the engine end to end (`src-tauri/src/agent/`, ADR-0008); the WebView sees only
 `AgentService` (`src/core/agent/types.ts`) over typed commands and two events:
@@ -170,7 +204,7 @@ Rust owns the engine end to end (`src-tauri/src/agent/`, ADR-0008); the WebView 
 Models that lack tool calling cannot run agent mode: `canRunAgent(model)` checks capabilities
 and the UI offers chat-only mode instead of failing at runtime.
 
-## 8. Compatibility and integration risks
+## 9. Compatibility and integration risks
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
@@ -185,7 +219,7 @@ and the UI offers chat-only mode instead of failing at runtime.
 | R8 | **WebView differences** (WebView2 / WKWebView / WebKitGTK): fonts, scrolling, Monaco performance on Linux. | Visual/perf inconsistency | Test on all three; avoid bleeding-edge CSS; virtualize big lists. |
 | R9 | **Tauri 2 capability model.** Plugins (shell, fs) are deny-by-default per window. | Accidental over-permission | Do not expose `shell`/`fs` plugins to the WebView at all; custom Rust commands only. |
 
-## 9. Key decisions (summary)
+## 10. Key decisions (summary)
 
 - ADR-0001: Rust supervises the agent engine; WebView never holds secrets.
 - ADR-0002: Relay's model registry + capability flags are authoritative; engines adapt to it.
@@ -196,3 +230,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0007: Chat streams through Rust as numbered deltas; attachments are explicit, scoped and stored as sent.
 - ADR-0008: OpenCode v2 runs as a locked-down sidecar per workspace; its commands and edits are approved in Relay.
 - ADR-0009: Chat fits history to the model's context window newest-first, keeps instructions in the system channel, and edits rewrite history from the edited message on. Chat has no tools; doing things in the workspace is Agent mode.
+- ADR-0010: Interactive terminals are user-only PTY shells owned by Rust, started in the workspace root, outside the agent path; the editor stays a textarea with highlighting, line numbers and line-ending preservation.

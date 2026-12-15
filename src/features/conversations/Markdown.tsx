@@ -1,7 +1,7 @@
 import { Check, Copy } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { highlight, TOKEN_CLASS } from "./highlight";
+import { highlight, TOKEN_CLASS } from "@/lib/highlight";
 
 /**
  * A small Markdown renderer for model answers: fenced code, headings, lists, quotes, tables,

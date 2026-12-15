@@ -26,3 +26,19 @@ pub fn app_info(app: tauri::AppHandle) -> Result<AppInfo, AppError> {
         debug: cfg!(debug_assertions),
     })
 }
+
+/// Emitted when the window is asked to close while the WebView has unsaved edits.
+pub const EVENT_CLOSE_REQUESTED: &str = "app-close-requested";
+
+/// The WebView reports whether any editor has unsaved changes, so closing the window can ask
+/// first instead of losing them.
+#[tauri::command]
+pub fn app_set_unsaved(state: tauri::State<'_, crate::state::AppState>, unsaved: bool) {
+    state.set_unsaved(unsaved);
+}
+
+/// Closes Relay after the user chose to discard (or saved) their changes.
+#[tauri::command]
+pub fn app_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}

@@ -5,4 +5,5 @@ pub mod app;
 pub mod chat;
 pub mod exec;
 pub mod providers;
+pub mod terminal;
 pub mod workspace;

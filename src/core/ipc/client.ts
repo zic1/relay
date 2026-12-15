@@ -48,6 +48,13 @@ import type {
   WorkspacePath,
   WorkspaceService,
 } from "../workspace/types";
+import type {
+  TerminalId,
+  TerminalInfo,
+  TerminalOutputEvent,
+  TerminalService,
+  TerminalSnapshot,
+} from "../terminal/types";
 import { IpcError, toIpcError } from "./errors";
 
 /**
@@ -68,6 +75,14 @@ type Ws = { workspaceId: WorkspaceId };
 
 interface Commands {
   app_info: { args: Record<string, never>; result: AppInfo };
+  app_set_unsaved: { args: { unsaved: boolean }; result: null };
+  app_quit: { args: Record<string, never>; result: null };
+  terminal_create: { args: Ws & { cols: number; rows: number }; result: TerminalInfo };
+  terminal_list: { args: Ws; result: TerminalInfo[] };
+  terminal_snapshot: { args: { id: TerminalId }; result: TerminalSnapshot };
+  terminal_write: { args: { id: TerminalId; data: string }; result: null };
+  terminal_resize: { args: { id: TerminalId; cols: number; rows: number }; result: null };
+  terminal_close: { args: { id: TerminalId }; result: null };
   workspace_pick: { args: Record<string, never>; result: Workspace | null };
   workspace_open: { args: { id: WorkspaceId }; result: Workspace };
   workspace_close: { args: { id: WorkspaceId }; result: null };
@@ -273,12 +288,44 @@ const agent: AgentService = {
 const COMMAND_UPDATED_EVENT = "command-updated";
 const COMMAND_OUTPUT_EVENT = "command-output";
 
+/** Must match EVENT_OUTPUT / EVENT_UPDATED in src-tauri/src/commands/terminal.rs. */
+const TERMINAL_OUTPUT_EVENT = "terminal-output";
+const TERMINAL_UPDATED_EVENT = "terminal-updated";
+
+const terminals: TerminalService = {
+  create: (workspaceId, cols, rows) => invoke("terminal_create", { workspaceId, cols, rows }),
+  list: (workspaceId) => invoke("terminal_list", { workspaceId }),
+  snapshot: (id) => invoke("terminal_snapshot", { id }),
+  write: async (id, data) => void (await invoke("terminal_write", { id, data })),
+  resize: async (id, cols, rows) => void (await invoke("terminal_resize", { id, cols, rows })),
+  close: async (id) => void (await invoke("terminal_close", { id })),
+  onOutput: async (handler) => {
+    ensureTauri();
+    return listen<TerminalOutputEvent>(TERMINAL_OUTPUT_EVENT, (e) => handler(e.payload));
+  },
+  onUpdated: async (handler) => {
+    ensureTauri();
+    return listen<TerminalInfo>(TERMINAL_UPDATED_EVENT, (e) => handler(e.payload));
+  },
+};
+
+/** Must match EVENT_CLOSE_REQUESTED in src-tauri/src/commands/app.rs. */
+const CLOSE_REQUESTED_EVENT = "app-close-requested";
+
 /** Must match FS_CHANGED_EVENT in src-tauri/src/workspace/watcher.rs. */
 const FS_CHANGED_EVENT = "workspace-fs-changed";
 
 export const ipc = {
   isAvailable: isTauri,
   appInfo: () => invoke("app_info", {}),
+  /** Tells Rust whether closing the window would lose unsaved edits. */
+  setUnsaved: async (unsaved: boolean) => void (await invoke("app_set_unsaved", { unsaved })),
+  quit: async () => void (await invoke("app_quit", {})),
+  onCloseRequested: async (handler: () => void): Promise<() => void> => {
+    ensureTauri();
+    return listen(CLOSE_REQUESTED_EVENT, () => handler());
+  },
+  terminals,
   workspaces,
   files,
   commands,
