@@ -8,6 +8,7 @@ use crate::agent::service::AgentService;
 use crate::chat::service::ChatService;
 use crate::exec::service::CommandService;
 use crate::providers::service::ProviderService;
+use crate::review::ReviewService;
 use crate::terminal::service::TerminalService;
 use crate::workspace::scope::Scope;
 use crate::workspace::watcher::WorkspaceWatcher;
@@ -39,6 +40,8 @@ pub struct AppState {
     pub agent: Arc<AgentService>,
     /// Interactive terminals (user-started shells on PTYs).
     pub terminals: Arc<TerminalService>,
+    /// Change review: undo backups of discards.
+    pub review: ReviewService,
     /// An editor in the WebView has unsaved changes.
     unsaved: AtomicBool,
     /// Workspaces opened in this run. File commands only work on these.
@@ -61,6 +64,7 @@ impl AppState {
             chat,
             agent,
             terminals,
+            review: ReviewService::new(),
             unsaved: AtomicBool::new(false),
             open: Mutex::new(HashMap::new()),
         }

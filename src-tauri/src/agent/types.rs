@@ -173,6 +173,32 @@ pub struct FileChange {
     pub deletions: u32,
 }
 
+/// One approved agent edit of one file, as listed for review (the diff is fetched on demand).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChangeFile {
+    pub id: String,
+    pub path: String,
+    pub status: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub at: String,
+}
+
+/// The edits approved during one turn (one prompt) of an agent session.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChangeSet {
+    /// `None` for edits recorded before turns were.
+    pub turn_id: Option<String>,
+    pub session_id: String,
+    /// `None` when the session was deleted since.
+    pub session_title: Option<String>,
+    pub prompt: Option<String>,
+    pub at: String,
+    pub files: Vec<AgentChangeFile>,
+}
+
 /// Normalized, ordered events for one session.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]

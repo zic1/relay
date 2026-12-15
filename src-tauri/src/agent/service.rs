@@ -634,7 +634,17 @@ impl AgentService {
             Some(&json!({ "text": text })),
         )?;
         let conn = self.db()?;
-        store::touch(&conn, session_id, &now())?;
+        let at = now();
+        store::touch(&conn, session_id, &at)?;
+        // A new turn: edits approved from now on are grouped under this prompt for review.
+        store::insert_turn(
+            &conn,
+            &uuid::Uuid::new_v4().to_string(),
+            session_id,
+            &session.workspace_id,
+            text,
+            &at,
+        )?;
         if session.title == NEW_TITLE {
             session.title = title_from(text);
             store::set_title(&conn, session_id, &session.title)?;
@@ -798,6 +808,15 @@ impl AgentService {
             kind,
             pending.request.describe(),
         );
+        if let (true, PermissionRequest::Edit { files, .. }) = (approve, &pending.request) {
+            // Kept for change review; failing to record must not undo the user's decision.
+            if let Ok(conn) = self.db() {
+                let at = now();
+                for f in files {
+                    let _ = store::insert_change(&conn, &session, &pending.workspace_id, f, &at);
+                }
+            }
+        }
         Ok(())
     }
 

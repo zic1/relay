@@ -60,7 +60,7 @@ relay/
 │  │  ├─ conversations/
 │  │  ├─ agent/
 │  │  ├─ terminal/            xterm.js views of Rust PTY sessions (ADR-0010)
-│  │  ├─ review/
+│  │  ├─ review/              Git changes and agent change sets, unified / side-by-side diffs (ADR-0011)
 │  │  ├─ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
 │  │  ├─ providers/
 │  │  └─ settings/
@@ -71,6 +71,7 @@ relay/
 │  │  ├─ agent/                AgentEngine / AgentSession interfaces, action log
 │  │  ├─ workspace/            workspace, file tree, change set types
 │  │  ├─ terminal/             terminal session, output and service types
+│  │  ├─ review/               repository status, diff, hunk and change-set types
 │  │  └─ ipc/                  typed wrappers around Tauri invoke/events
 │  ├─ components/ui/           shadcn/ui primitives (owned source, restyled)
 │  ├─ lib/                     small utilities (incl. the dependency-free syntax highlighter)
@@ -86,6 +87,7 @@ relay/
 │  │  ├─ providers/            secrets (keyring), HTTP client, per-protocol adapters and chat, model store (ADR-0006)
 │  │  ├─ chat/                 conversations, messages, attachments, streaming answers (ADR-0007)
 │  │  ├─ terminal/             interactive shells on PTYs: shell choice, sessions, scrollback (ADR-0010)
+│  │  ├─ review/               Git status, diffs, stage/unstage/discard via libgit2, discard undo (ADR-0011)
 │  │  └─ commands/             IPC handlers (thin; delegate to domain modules)
 │  ├─ capabilities/            Tauri 2 permission sets (least privilege)
 │  └─ tauri.conf.json
@@ -107,6 +109,7 @@ Rules:
 | Providers, models, sessions, messages, action log, settings | SQLite in the app data dir | migrations versioned in Rust |
 | Workspace files | user's disk | accessed only through scoped Rust commands |
 | Conversations | SQLite `conversations`, `messages`, `message_attachments` | instructions per conversation; attachments keep the exact text that was sent; answers record how many messages were left out to fit the context window; never API keys |
+| Agent change sets | SQLite `agent_turns`, `agent_changes` | one row per prompt; one per file of each approved edit, with its diff (max 1 MB); kept when a session is deleted |
 | Agent command log | SQLite `command_runs` | agent commands only; redacted command, args and output (max 512 KB per run); never environment variables |
 | Engine state | isolated `OPENCODE_CONFIG_DIR` under app data | never the user's global OpenCode config |
 
@@ -134,6 +137,12 @@ Rules:
 - **Egress.** Project content leaves the machine only inside a request to the provider bound to
   the active session. In conversations that means files the user attached, read by Rust through
   the workspace scope and sent to the conversation's model only (ADR-0007). No telemetry by default.
+- **Change review** (ADR-0011, `src-tauri/src/review`). Git is read with libgit2, which runs
+  no hooks, fsmonitor commands or filters from the repository. Only a repository rooted at the
+  workspace with its `.git` inside it is used; Relay never searches parent folders. The
+  WebView sends a scoped path and a content-based hunk id; Rust recomputes the diff and applies
+  only a hunk that still matches. Discards are confirmed, backed up in memory for undo, and
+  undo is refused if the file changed since.
 - **Interactive terminals** (ADR-0010, `src-tauri/src/terminal`). Created only by the user
   through `terminal_*` IPC; the WebView names an open workspace, Rust picks the shell and starts
   it in that workspace's root. Typed input is the user's own interactive execution and isn't
@@ -230,4 +239,5 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0007: Chat streams through Rust as numbered deltas; attachments are explicit, scoped and stored as sent.
 - ADR-0008: OpenCode v2 runs as a locked-down sidecar per workspace; its commands and edits are approved in Relay.
 - ADR-0009: Chat fits history to the model's context window newest-first, keeps instructions in the system channel, and edits rewrite history from the edited message on. Chat has no tools; doing things in the workspace is Agent mode.
+- ADR-0011: Change review uses libgit2 (no CLI, so nothing from the repository runs), only the workspace's own repository, content-based hunk ids, undoable discards, and approved agent edits recorded per turn.
 - ADR-0010: Interactive terminals are user-only PTY shells owned by Rust, started in the workspace root, outside the agent path; the editor stays a textarea with highlighting, line numbers and line-ending preservation.

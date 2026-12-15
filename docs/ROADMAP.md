@@ -64,7 +64,7 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
   (rejects anything still waiting), action log of every request, decision and command.
 - Relay Office shows live sessions on office agents; the rest stay simulated and labelled.
 - Tested on Windows against a scripted model (commands, edits, reject, stop, denied shell).
-- Later: per-turn change sets in the M8 review, engine builds for macOS/Linux, model
+- Later: engine builds for macOS/Linux, model
   capability checks against the engine's own catalogue.
 
 ## M6 — Real AI conversations (done)
@@ -101,9 +101,23 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Later: Unix process-group handling is written but tested on Windows only; terminals don't
   survive quitting Relay.
 
-## M8 — Change review
-- Git status/diff via `git2` (fallback to CLI); per-file and per-hunk accept/reject.
-- Unified and side-by-side diff views; agent change sets grouped per turn.
+## M8 — Change review (done)
+- Review area: Staged and Changes sections from the workspace's Git repository, unified and
+  side-by-side diffs with syntax highlighting, branch and HEAD, merge/rebase in progress.
+- Accept and reject per file and per hunk: stage, unstage, discard. Discard is confirmed and
+  can be undone right after; untracked files go to the trash; conflicted files can only be
+  marked resolved.
+- Git through libgit2 (`git2`, vendored): no hooks, fsmonitor or filters run, no `git`
+  install needed. The planned CLI fallback was dropped for that reason (ADR-0011). Only a
+  repository rooted at the workspace with its `.git` inside it is used.
+- Agent change sets: every edit the user approves is recorded with its diff under the prompt
+  that caused it and listed per turn, newest first.
+- Refreshes on file and Git changes (including `git` run elsewhere), window focus and actions.
+- Tested: 18 Rust tests on real temporary repositories (hunks, stale ids, undo, line endings
+  with and without autocrlf, unborn HEAD, binary, worktrees, path checks), the change-set
+  store, and by hand in the running app on Windows with a scratch repository.
+- Later: commit, branch and stash UI; reverting an agent turn as a whole; submodules and
+  linked worktrees. Agent change sets were checked with tests, not with a live agent run.
 
 ## M9 — Settings, usage and polish
 - Appearance, permission rules editor, storage management, token/usage stats per provider.

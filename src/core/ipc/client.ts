@@ -49,6 +49,15 @@ import type {
   WorkspaceService,
 } from "../workspace/types";
 import type {
+  AgentChangeId,
+  AgentChangeSet,
+  DiscardResult,
+  FileDiff,
+  HunkId,
+  RepoStatus,
+  ReviewService,
+} from "../review/types";
+import type {
   TerminalId,
   TerminalInfo,
   TerminalOutputEvent,
@@ -77,6 +86,14 @@ interface Commands {
   app_info: { args: Record<string, never>; result: AppInfo };
   app_set_unsaved: { args: { unsaved: boolean }; result: null };
   app_quit: { args: Record<string, never>; result: null };
+  review_status: { args: Ws; result: RepoStatus };
+  review_diff: { args: Ws & { path: WorkspacePath; staged: boolean }; result: FileDiff };
+  review_stage: { args: Ws & { path: WorkspacePath; hunkId: HunkId | null }; result: null };
+  review_unstage: { args: Ws & { path: WorkspacePath; hunkId: HunkId | null }; result: null };
+  review_discard: { args: Ws & { path: WorkspacePath; hunkId: HunkId | null }; result: DiscardResult };
+  review_undo_discard: { args: Ws & { undoId: string }; result: WorkspacePath };
+  review_agent_changes: { args: Ws; result: AgentChangeSet[] };
+  review_agent_diff: { args: Ws & { changeId: AgentChangeId }; result: FileDiff };
   terminal_create: { args: Ws & { cols: number; rows: number }; result: TerminalInfo };
   terminal_list: { args: Ws; result: TerminalInfo[] };
   terminal_snapshot: { args: { id: TerminalId }; result: TerminalSnapshot };
@@ -315,6 +332,26 @@ const CLOSE_REQUESTED_EVENT = "app-close-requested";
 /** Must match FS_CHANGED_EVENT in src-tauri/src/workspace/watcher.rs. */
 const FS_CHANGED_EVENT = "workspace-fs-changed";
 
+/** Must match GIT_CHANGED_EVENT in src-tauri/src/workspace/watcher.rs. */
+const GIT_CHANGED_EVENT = "workspace-git-changed";
+
+const review: ReviewService = {
+  status: (workspaceId) => invoke("review_status", { workspaceId }),
+  diff: (workspaceId, path, staged) => invoke("review_diff", { workspaceId, path, staged }),
+  stage: async (workspaceId, path, hunkId) =>
+    void (await invoke("review_stage", { workspaceId, path, hunkId: hunkId ?? null })),
+  unstage: async (workspaceId, path, hunkId) =>
+    void (await invoke("review_unstage", { workspaceId, path, hunkId: hunkId ?? null })),
+  discard: (workspaceId, path, hunkId) => invoke("review_discard", { workspaceId, path, hunkId: hunkId ?? null }),
+  undoDiscard: (workspaceId, undoId) => invoke("review_undo_discard", { workspaceId, undoId }),
+  agentChanges: (workspaceId) => invoke("review_agent_changes", { workspaceId }),
+  agentDiff: (workspaceId, changeId) => invoke("review_agent_diff", { workspaceId, changeId }),
+  onGitChanged: async (handler) => {
+    ensureTauri();
+    return listen<{ workspaceId: WorkspaceId }>(GIT_CHANGED_EVENT, (e) => handler(e.payload.workspaceId));
+  },
+};
+
 export const ipc = {
   isAvailable: isTauri,
   appInfo: () => invoke("app_info", {}),
@@ -326,6 +363,7 @@ export const ipc = {
     return listen(CLOSE_REQUESTED_EVENT, () => handler());
   },
   terminals,
+  review,
   workspaces,
   files,
   commands,

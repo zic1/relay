@@ -5,6 +5,7 @@ mod db;
 mod error;
 mod exec;
 mod providers;
+mod review;
 mod state;
 mod terminal;
 mod workspace;
@@ -72,6 +73,14 @@ pub fn run() {
             commands::app::app_info,
             commands::app::app_set_unsaved,
             commands::app::app_quit,
+            commands::review::review_status,
+            commands::review::review_diff,
+            commands::review::review_stage,
+            commands::review::review_unstage,
+            commands::review::review_discard,
+            commands::review::review_undo_discard,
+            commands::review::review_agent_changes,
+            commands::review::review_agent_diff,
             commands::terminal::terminal_create,
             commands::terminal::terminal_list,
             commands::terminal::terminal_snapshot,

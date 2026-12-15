@@ -214,6 +214,34 @@ pub fn write_file(
     Ok(content_from_bytes(rel, text.as_bytes().to_vec()))
 }
 
+/// Replaces (or creates) a file with `bytes`, atomically, without a conflict check. Only for
+/// callers that checked the current content themselves (undo of a review discard).
+pub fn write_bytes(scope: &Scope, rel: &str, bytes: &[u8]) -> Result<(), AppError> {
+    guard_mutation(rel)?;
+    let path = scope.resolve(rel)?;
+    if path == scope.root() || path.is_dir() {
+        return Err(AppError::InvalidPath(format!("{rel}: not a file")));
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| AppError::InvalidPath(rel.to_string()))?;
+    fs::create_dir_all(parent)?;
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = parent.join(format!(
+        ".{file_name}.relay-{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    fs::write(&tmp, bytes)?;
+    if let Err(err) = fs::rename(&tmp, &path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
+    Ok(())
+}
+
 pub fn create_dir(scope: &Scope, rel: &str) -> Result<(), AppError> {
     guard_mutation(rel)?;
     let path = scope.resolve_entry(rel)?;

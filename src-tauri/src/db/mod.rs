@@ -142,6 +142,29 @@ const MIGRATIONS: &[&str] = &[
     // model's context window.
     "ALTER TABLE conversations ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
     ALTER TABLE messages ADD COLUMN context_omitted INTEGER;",
+    // 8: agent change sets for review. A turn is one prompt; each edit the user approved is
+    // kept with its diff and the turn it belongs to (NULL: before turns were recorded).
+    "CREATE TABLE agent_turns (
+        id           TEXT PRIMARY KEY,
+        session_id   TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        prompt       TEXT NOT NULL,
+        at           TEXT NOT NULL
+    );
+    CREATE INDEX agent_turns_by_session ON agent_turns (session_id, at);
+    CREATE TABLE agent_changes (
+        id           TEXT PRIMARY KEY,
+        turn_id      TEXT,
+        session_id   TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        path         TEXT NOT NULL,
+        status       TEXT NOT NULL,
+        patch        TEXT NOT NULL,
+        additions    INTEGER NOT NULL,
+        deletions    INTEGER NOT NULL,
+        at           TEXT NOT NULL
+    );
+    CREATE INDEX agent_changes_by_workspace ON agent_changes (workspace_id, at);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {

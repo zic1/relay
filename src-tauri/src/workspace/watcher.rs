@@ -13,6 +13,8 @@ use super::scope::Scope;
 use crate::AppError;
 
 pub const FS_CHANGED_EVENT: &str = "workspace-fs-changed";
+/// The repository's index, HEAD or refs changed (`git add`, commit, checkout...).
+pub const GIT_CHANGED_EVENT: &str = "workspace-git-changed";
 
 pub type WorkspaceWatcher = Debouncer<RecommendedWatcher, RecommendedCache>;
 
@@ -22,6 +24,20 @@ struct FsChanged {
     workspace_id: String,
     /// Workspace paths that were created, modified, removed or renamed.
     paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitChanged {
+    workspace_id: String,
+}
+
+/// Paths inside `.git` that change what Review shows (not objects, logs or lock files).
+fn is_git_state(rel: &str) -> bool {
+    let Some(inner) = rel.strip_prefix(".git/") else {
+        return false;
+    };
+    inner == "index" || inner == "HEAD" || inner == "MERGE_HEAD" || inner.starts_with("refs/")
 }
 
 pub fn start(
@@ -35,6 +51,19 @@ pub fn start(
         None,
         move |result: DebounceEventResult| {
             let Ok(events) = result else { return };
+            let git_changed = events
+                .iter()
+                .flat_map(|e| e.paths.iter())
+                .filter_map(|p| scope.to_relative(p))
+                .any(|rel| is_git_state(&rel));
+            if git_changed {
+                let _ = app.emit(
+                    GIT_CHANGED_EVENT,
+                    GitChanged {
+                        workspace_id: workspace_id.clone(),
+                    },
+                );
+            }
             let paths: BTreeSet<String> = events
                 .iter()
                 .flat_map(|e| e.paths.iter())

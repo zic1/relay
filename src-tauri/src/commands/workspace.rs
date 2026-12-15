@@ -84,6 +84,7 @@ pub fn workspace_close(state: State<'_, AppState>, id: String) -> Result<(), App
     state.open_workspaces()?.remove(&id);
     state.agent.close_workspace(&id);
     state.terminals.close_workspace(&id);
+    state.review.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     Ok(())
 }
@@ -99,6 +100,7 @@ pub fn workspace_forget(state: State<'_, AppState>, id: String) -> Result<(), Ap
     state.open_workspaces()?.remove(&id);
     state.agent.close_workspace(&id);
     state.terminals.close_workspace(&id);
+    state.review.close_workspace(&id);
     state.commands.close_workspace(&id)?;
     registry::forget(&*state.db()?, &id)
 }
