@@ -77,6 +77,9 @@ export function furnitureSprite(f: Furniture): Sprite | null {
 
 /** Sort key: the bottom edge of the footprint. */
 export function furnitureBase(f: Furniture): number {
+  // The sofa sorts by its seat line, so someone sitting on it is drawn on top of it while anyone
+  // standing behind it (north of the backrest) is still hidden by it.
+  if (f.kind === "sofa") return f.y * TILE + 8;
   return (f.y + f.h) * TILE - (f.kind === "coffeeMachine" ? -1 : 0);
 }
 

@@ -183,7 +183,7 @@ export function buildWorld(): World {
   put("counter", 21, 14, 5, 1);
   put("coffeeMachine", 23, 14, 1, 1, false);
   put("fridge", 26, 14);
-  put("bookshelf", 31, 14, 2, 1);
+  put("bookshelf", 32, 14, 2, 1);
   put("tallPlant", 34, 14);
   // The sofa's two middle tiles are seats; only the arms block walking.
   put("sofa", 24, 18, 4, 1, false);
@@ -205,8 +205,8 @@ export function buildWorld(): World {
     { kind: "tv", x: 29, y: 1, w: 3 },
     { kind: "poster", x: 33, y: 1, w: 1 },
     { kind: "shelf", x: 21, y: 12, w: 3 },
-    { kind: "window", x: 29, y: 12, w: 2 },
-    { kind: "poster", x: 33, y: 12, w: 1 },
+    { kind: "poster", x: 29, y: 12, w: 1 },
+    { kind: "window", x: 30, y: 12, w: 2 },
   ];
 
   const floorDecos: FloorDeco[] = [
@@ -228,8 +228,8 @@ export function buildWorld(): World {
     spot("sofa-2", "sofa", "lounge", 26, 18, "down", true, 8, 11),
     spot("coffee", "coffee", "lounge", 23, 15, "up", false),
     spot("fridge", "coffee", "lounge", 26, 15, "up", false),
-    spot("lounge-window", "window", "lounge", 29, 14, "up", false, 16, 13),
-    spot("lounge-books", "shelf", "lounge", 31, 15, "up", false, 16, 13),
+    spot("lounge-window", "window", "lounge", 30, 14, "up", false, 16, 13),
+    spot("lounge-books", "shelf", "lounge", 32, 15, "up", false, 16, 13),
     spot("cooler", "cooler", "studio", 19, 11, "up", false),
     spot("window-1", "window", "studio", 5, 4, "up", false, 16, 13),
     spot("window-2", "window", "studio", 13, 4, "up", false, 16, 13),
