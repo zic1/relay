@@ -60,7 +60,10 @@ pub fn resolve_program(program: &str, cwd: &Path, root: &Path) -> Result<PathBuf
     };
 
     let resolved = if program.contains('/') || program.contains('\\') {
-        candidates_for(cwd.join(program)).into_iter().find(|p| p.is_file()).ok_or_else(|| format!("`{program}` wasn't found"))?
+        candidates_for(cwd.join(program))
+            .into_iter()
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("`{program}` wasn't found"))?
     } else {
         let path = std::env::var_os("PATH").unwrap_or_default();
         std::env::split_paths(&path)
@@ -77,7 +80,10 @@ pub fn resolve_program(program: &str, cwd: &Path, root: &Path) -> Result<PathBuf
     // A shim on PATH named like a normal tool could still be a shell.
     let stem = program_stem(&real.to_string_lossy());
     if ["cmd", "powershell", "pwsh", "bash", "sh", "zsh", "wsl"].contains(&stem.as_str()) {
-        return Err(format!("`{program}` resolves to a shell ({}), which Relay doesn't run", real.display()));
+        return Err(format!(
+            "`{program}` resolves to a shell ({}), which Relay doesn't run",
+            real.display()
+        ));
     }
     Ok(real)
 }
@@ -89,7 +95,9 @@ struct LineSplitter {
 
 impl LineSplitter {
     fn new() -> Self {
-        Self { pending: Vec::new() }
+        Self {
+            pending: Vec::new(),
+        }
     }
     fn push(&mut self, bytes: &[u8]) -> Option<String> {
         self.pending.extend_from_slice(bytes);
@@ -168,7 +176,9 @@ fn kill_tree(child: &mut Child) {
     #[cfg(unix)]
     {
         // The child leads its own process group (see `run`), so this reaches grandchildren too.
-        let _ = Command::new("kill").args(["-KILL", &format!("-{}", child.id())]).status();
+        let _ = Command::new("kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .status();
     }
     let _ = child.kill();
 }
@@ -230,7 +240,10 @@ pub fn run(
         Ok(c) => c,
         Err(e) => {
             let msg = if e.kind() == std::io::ErrorKind::InvalidInput {
-                format!("Couldn't pass these arguments safely to {}: {e}", program.display())
+                format!(
+                    "Couldn't pass these arguments safely to {}: {e}",
+                    program.display()
+                )
             } else {
                 format!("Couldn't start {}: {e}", program.display())
             };
@@ -319,8 +332,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dunce::canonicalize(dir.path()).unwrap();
         // A planted "cargo" in the workspace must not win over PATH.
-        std::fs::write(root.join(if cfg!(windows) { "cargo.exe" } else { "cargo" }), b"fake").unwrap();
-        let resolved = resolve_program("cargo", &root, &root).expect("cargo is on PATH while testing");
+        std::fs::write(
+            root.join(if cfg!(windows) { "cargo.exe" } else { "cargo" }),
+            b"fake",
+        )
+        .unwrap();
+        let resolved =
+            resolve_program("cargo", &root, &root).expect("cargo is on PATH while testing");
         assert!(!resolved.starts_with(&root), "{}", resolved.display());
     }
 

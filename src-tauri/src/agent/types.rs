@@ -10,11 +10,17 @@ use crate::providers::types::ModelRef;
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum EngineStatus {
     /// The engine binary isn't there (run `npm run fetch:opencode`).
-    Missing { message: String },
+    Missing {
+        message: String,
+    },
     Stopped,
     Starting,
-    Ready { version: String },
-    Crashed { error: String },
+    Ready {
+        version: String,
+    },
+    Crashed {
+        error: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,14 +60,22 @@ pub enum TranscriptItem {
     },
     /// The agent stopped working (end of a request).
     #[serde(rename_all = "camelCase")]
-    Idle { id: String, outcome: String, at: i64 },
+    Idle {
+        id: String,
+        outcome: String,
+        at: i64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Part {
-    Text { text: String },
-    Reasoning { text: String },
+    Text {
+        text: String,
+    },
+    Reasoning {
+        text: String,
+    },
     #[serde(rename_all = "camelCase")]
     Tool {
         call_id: String,
@@ -86,14 +100,33 @@ pub enum ToolStatus {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum PermissionRequest {
     #[serde(rename_all = "camelCase")]
-    Edit { id: String, session_id: String, files: Vec<FileChange> },
+    Edit {
+        id: String,
+        session_id: String,
+        files: Vec<FileChange>,
+    },
     #[serde(rename_all = "camelCase")]
-    Read { id: String, session_id: String, paths: Vec<String>, reason: String },
+    Read {
+        id: String,
+        session_id: String,
+        paths: Vec<String>,
+        reason: String,
+    },
     #[serde(rename_all = "camelCase")]
-    Web { id: String, session_id: String, action: String, targets: Vec<String> },
+    Web {
+        id: String,
+        session_id: String,
+        action: String,
+        targets: Vec<String>,
+    },
     /// An engine action Relay doesn't know. Described as plainly as the request allows.
     #[serde(rename_all = "camelCase")]
-    Other { id: String, session_id: String, action: String, targets: Vec<String> },
+    Other {
+        id: String,
+        session_id: String,
+        action: String,
+        targets: Vec<String>,
+    },
 }
 
 impl PermissionRequest {
@@ -110,11 +143,19 @@ impl PermissionRequest {
         match self {
             Self::Edit { files, .. } => format!(
                 "Edit {}",
-                files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>().join(", ")
+                files
+                    .iter()
+                    .map(|f| f.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             Self::Read { paths, .. } => format!("Read {}", paths.join(", ")),
-            Self::Web { action, targets, .. } => format!("{action}: {}", targets.join(", ")),
-            Self::Other { action, targets, .. } => format!("{action}: {}", targets.join(", ")),
+            Self::Web {
+                action, targets, ..
+            } => format!("{action}: {}", targets.join(", ")),
+            Self::Other {
+                action, targets, ..
+            } => format!("{action}: {}", targets.join(", ")),
         }
     }
 }
@@ -138,19 +179,47 @@ pub struct FileChange {
 pub enum AgentEvent {
     TurnStarted,
     #[serde(rename_all = "camelCase")]
-    TextDelta { message_id: String, ordinal: u32, text: String },
+    TextDelta {
+        message_id: String,
+        ordinal: u32,
+        text: String,
+    },
     #[serde(rename_all = "camelCase")]
-    ReasoningDelta { message_id: String, ordinal: u32, text: String },
+    ReasoningDelta {
+        message_id: String,
+        ordinal: u32,
+        text: String,
+    },
     #[serde(rename_all = "camelCase")]
-    ToolStarted { message_id: String, call_id: String, tool: String, summary: String },
+    ToolStarted {
+        message_id: String,
+        call_id: String,
+        tool: String,
+        summary: String,
+    },
     #[serde(rename_all = "camelCase")]
-    ToolFinished { message_id: String, call_id: String, ok: bool, output: String },
-    PermissionRequested { request: PermissionRequest },
+    ToolFinished {
+        message_id: String,
+        call_id: String,
+        ok: bool,
+        output: String,
+    },
+    PermissionRequested {
+        request: PermissionRequest,
+    },
     #[serde(rename_all = "camelCase")]
-    PermissionResolved { request_id: String, approved: bool },
-    TurnFinished { outcome: TurnOutcome, error: Option<String> },
+    PermissionResolved {
+        request_id: String,
+        approved: bool,
+    },
+    TurnFinished {
+        outcome: TurnOutcome,
+        error: Option<String>,
+    },
     /// The session's title or model changed.
-    SessionUpdated { session: AgentSession },
+    SessionUpdated {
+        session: AgentSession,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -6,8 +6,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use super::secrets::provider_secret_ref;
 use super::types::{
-    CapabilitySource, DefaultModels, DiscoveredModel, ModelCapabilities, ModelDescriptor, ModelRef, Pricing, Preset,
-    Protocol, ProviderAuth, ProviderConfig, ProviderInput,
+    CapabilitySource, DefaultModels, DiscoveredModel, ModelCapabilities, ModelDescriptor, ModelRef,
+    Preset, Pricing, Protocol, ProviderAuth, ProviderConfig, ProviderInput,
 };
 use super::url::normalize_base_url;
 use crate::exec::redact::{is_secret_name, redact_text};
@@ -42,11 +42,15 @@ pub fn validate_input(input: &ProviderInput) -> Result<ProviderInput, AppError> 
         return Err(AppError::InvalidInput("give the provider a name".into()));
     }
     if name.chars().count() > MAX_NAME {
-        return Err(AppError::InvalidInput(format!("the name can be at most {MAX_NAME} characters")));
+        return Err(AppError::InvalidInput(format!(
+            "the name can be at most {MAX_NAME} characters"
+        )));
     }
     let base_url = normalize_base_url(&input.base_url)?;
     if input.headers.len() > MAX_HEADERS {
-        return Err(AppError::InvalidInput(format!("at most {MAX_HEADERS} extra headers")));
+        return Err(AppError::InvalidInput(format!(
+            "at most {MAX_HEADERS} extra headers"
+        )));
     }
     let mut headers = BTreeMap::new();
     for (raw_name, raw_value) in &input.headers {
@@ -54,9 +58,14 @@ pub fn validate_input(input: &ProviderInput) -> Result<ProviderInput, AppError> 
         let value = raw_value.trim();
         if header.is_empty()
             || header.len() > 100
-            || !header.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            || !header
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         {
-            return Err(AppError::InvalidInput(format!("\"{}\" isn't a valid header name", redact_text(header))));
+            return Err(AppError::InvalidInput(format!(
+                "\"{}\" isn't a valid header name",
+                redact_text(header)
+            )));
         }
         if AUTH_HEADERS.contains(&header.to_ascii_lowercase().as_str()) || is_secret_name(header) {
             return Err(AppError::InvalidInput(format!(
@@ -64,7 +73,9 @@ pub fn validate_input(input: &ProviderInput) -> Result<ProviderInput, AppError> 
             )));
         }
         if value.len() > 1000 || value.chars().any(|c| c.is_control()) {
-            return Err(AppError::InvalidInput(format!("the {header} header value isn't valid")));
+            return Err(AppError::InvalidInput(format!(
+                "the {header} header value isn't valid"
+            )));
         }
         if redact_text(value) != value {
             return Err(AppError::InvalidInput(format!(
@@ -73,7 +84,13 @@ pub fn validate_input(input: &ProviderInput) -> Result<ProviderInput, AppError> 
         }
         headers.insert(header.to_string(), value.to_string());
     }
-    Ok(ProviderInput { name: name.to_string(), preset: input.preset, protocol: input.protocol, base_url, headers })
+    Ok(ProviderInput {
+        name: name.to_string(),
+        preset: input.preset,
+        protocol: input.protocol,
+        base_url,
+        headers,
+    })
 }
 
 fn provider_from_row(row: &Row) -> rusqlite::Result<ProviderConfig> {
@@ -83,7 +100,13 @@ fn provider_from_row(row: &Row) -> rusqlite::Result<ProviderConfig> {
     let headers: String = row.get("headers_json")?;
     let has_key: bool = row.get("has_key")?;
     Ok(ProviderConfig {
-        auth: if has_key { ProviderAuth::ApiKey { secret_ref: provider_secret_ref(&id) } } else { ProviderAuth::None },
+        auth: if has_key {
+            ProviderAuth::ApiKey {
+                secret_ref: provider_secret_ref(&id),
+            }
+        } else {
+            ProviderAuth::None
+        },
         id,
         name: row.get("name")?,
         preset: Preset::parse(&preset).unwrap_or(Preset::Custom),
@@ -102,12 +125,21 @@ pub fn list_providers(conn: &Connection) -> Result<Vec<ProviderConfig>, AppError
 }
 
 pub fn get_provider(conn: &Connection, id: &str) -> Result<ProviderConfig, AppError> {
-    conn.query_row("SELECT * FROM providers WHERE id = ?1", params![id], provider_from_row)
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("provider {id}")))
+    conn.query_row(
+        "SELECT * FROM providers WHERE id = ?1",
+        params![id],
+        provider_from_row,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("provider {id}")))
 }
 
-pub fn insert_provider(conn: &Connection, id: &str, input: &ProviderInput, now: &str) -> Result<ProviderConfig, AppError> {
+pub fn insert_provider(
+    conn: &Connection,
+    id: &str,
+    input: &ProviderInput,
+    now: &str,
+) -> Result<ProviderConfig, AppError> {
     let input = validate_input(input)?;
     conn.execute(
         "INSERT INTO providers (id, name, preset, protocol, base_url, headers_json, enabled, created_at)
@@ -125,7 +157,11 @@ pub fn insert_provider(conn: &Connection, id: &str, input: &ProviderInput, now: 
     get_provider(conn, id)
 }
 
-pub fn update_provider(conn: &Connection, id: &str, input: &ProviderInput) -> Result<ProviderConfig, AppError> {
+pub fn update_provider(
+    conn: &Connection,
+    id: &str,
+    input: &ProviderInput,
+) -> Result<ProviderConfig, AppError> {
     let input = validate_input(input)?;
     let before = get_provider(conn, id)?;
     conn.execute(
@@ -142,7 +178,10 @@ pub fn update_provider(conn: &Connection, id: &str, input: &ProviderInput) -> Re
     // Discovered models belong to the endpoint they came from; a different endpoint or
     // protocol starts over (manual models and user overrides are kept).
     if before.protocol != input.protocol || before.base_url != input.base_url {
-        conn.execute("DELETE FROM models WHERE provider_id = ?1 AND manual = 0 AND user_json IS NULL", params![id])?;
+        conn.execute(
+            "DELETE FROM models WHERE provider_id = ?1 AND manual = 0 AND user_json IS NULL",
+            params![id],
+        )?;
         conn.execute(
             "UPDATE models SET discovered_json = NULL, discovered_source = NULL WHERE provider_id = ?1",
             params![id],
@@ -153,13 +192,19 @@ pub fn update_provider(conn: &Connection, id: &str, input: &ProviderInput) -> Re
 
 pub fn set_enabled(conn: &Connection, id: &str, enabled: bool) -> Result<ProviderConfig, AppError> {
     get_provider(conn, id)?;
-    conn.execute("UPDATE providers SET enabled = ?2 WHERE id = ?1", params![id, enabled])?;
+    conn.execute(
+        "UPDATE providers SET enabled = ?2 WHERE id = ?1",
+        params![id, enabled],
+    )?;
     get_provider(conn, id)
 }
 
 pub fn set_has_key(conn: &Connection, id: &str, has_key: bool) -> Result<ProviderConfig, AppError> {
     get_provider(conn, id)?;
-    conn.execute("UPDATE providers SET has_key = ?2 WHERE id = ?1", params![id, has_key])?;
+    conn.execute(
+        "UPDATE providers SET has_key = ?2 WHERE id = ?1",
+        params![id, has_key],
+    )?;
     get_provider(conn, id)
 }
 
@@ -183,14 +228,21 @@ pub fn delete_provider(conn: &Connection, id: &str) -> Result<(), AppError> {
 
 fn model_from_row(row: &Row) -> rusqlite::Result<ModelDescriptor> {
     let discovered: Option<String> = row.get("discovered_json")?;
-    let discovered: Option<ModelCapabilities> = discovered.and_then(|s| serde_json::from_str(&s).ok());
+    let discovered: Option<ModelCapabilities> =
+        discovered.and_then(|s| serde_json::from_str(&s).ok());
     let discovered_source: Option<String> = row.get("discovered_source")?;
     let user: Option<String> = row.get("user_json")?;
     let user: Option<ModelCapabilities> = user.and_then(|s| serde_json::from_str(&s).ok());
     let pricing: Option<String> = row.get("pricing_json")?;
     let (capabilities, capability_source) = match (user, discovered) {
         (Some(u), _) => (u, CapabilitySource::User),
-        (None, Some(d)) => (d, discovered_source.as_deref().map(CapabilitySource::parse).unwrap_or(CapabilitySource::Unknown)),
+        (None, Some(d)) => (
+            d,
+            discovered_source
+                .as_deref()
+                .map(CapabilitySource::parse)
+                .unwrap_or(CapabilitySource::Unknown),
+        ),
         (None, None) => (ModelCapabilities::default(), CapabilitySource::Unknown),
     };
     Ok(ModelDescriptor {
@@ -205,7 +257,10 @@ fn model_from_row(row: &Row) -> rusqlite::Result<ModelDescriptor> {
     })
 }
 
-pub fn list_models(conn: &Connection, provider_id: Option<&str>) -> Result<Vec<ModelDescriptor>, AppError> {
+pub fn list_models(
+    conn: &Connection,
+    provider_id: Option<&str>,
+) -> Result<Vec<ModelDescriptor>, AppError> {
     let mut stmt = conn.prepare(
         "SELECT * FROM models WHERE (?1 IS NULL OR provider_id = ?1) ORDER BY provider_id, display_name COLLATE NOCASE, model_id",
     )?;
@@ -213,7 +268,11 @@ pub fn list_models(conn: &Connection, provider_id: Option<&str>) -> Result<Vec<M
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-pub fn get_model(conn: &Connection, provider_id: &str, model_id: &str) -> Result<ModelDescriptor, AppError> {
+pub fn get_model(
+    conn: &Connection,
+    provider_id: &str,
+    model_id: &str,
+) -> Result<ModelDescriptor, AppError> {
     conn.query_row(
         "SELECT * FROM models WHERE provider_id = ?1 AND model_id = ?2",
         params![provider_id, model_id],
@@ -225,14 +284,25 @@ pub fn get_model(conn: &Connection, provider_id: &str, model_id: &str) -> Result
 
 /// Replaces the provider's discovered models with a fresh listing. Manual models and user
 /// overrides are kept; discovered models the provider no longer lists are removed.
-pub fn apply_discovery(conn: &mut Connection, provider_id: &str, models: &[DiscoveredModel]) -> Result<(), AppError> {
+pub fn apply_discovery(
+    conn: &mut Connection,
+    provider_id: &str,
+    models: &[DiscoveredModel],
+) -> Result<(), AppError> {
     get_provider(conn, provider_id)?;
     let tx = conn.transaction()?;
-    tx.execute("CREATE TEMP TABLE IF NOT EXISTS seen_models (model_id TEXT PRIMARY KEY)", [])?;
+    tx.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS seen_models (model_id TEXT PRIMARY KEY)",
+        [],
+    )?;
     tx.execute("DELETE FROM seen_models", [])?;
     for m in models {
         let caps = serde_json::to_string(&m.capabilities).map_err(json_err)?;
-        let pricing = m.pricing.map(|p| serde_json::to_string(&p)).transpose().map_err(json_err)?;
+        let pricing = m
+            .pricing
+            .map(|p| serde_json::to_string(&p))
+            .transpose()
+            .map_err(json_err)?;
         tx.execute(
             "INSERT INTO models (provider_id, model_id, display_name, discovered_json, discovered_source, pricing_json, manual)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)
@@ -243,7 +313,10 @@ pub fn apply_discovery(conn: &mut Connection, provider_id: &str, models: &[Disco
                pricing_json = excluded.pricing_json",
             params![provider_id, m.model_id, m.display_name, caps, m.source.as_str(), pricing],
         )?;
-        tx.execute("INSERT OR IGNORE INTO seen_models (model_id) VALUES (?1)", params![m.model_id])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO seen_models (model_id) VALUES (?1)",
+            params![m.model_id],
+        )?;
     }
     tx.execute(
         "DELETE FROM models WHERE provider_id = ?1 AND manual = 0 AND model_id NOT IN (SELECT model_id FROM seen_models)",
@@ -262,18 +335,27 @@ pub fn apply_discovery(conn: &mut Connection, provider_id: &str, models: &[Disco
 fn validate_model_id(model_id: &str) -> Result<String, AppError> {
     let id = model_id.trim();
     if id.is_empty() {
-        return Err(AppError::InvalidInput("enter the model id the provider uses".into()));
+        return Err(AppError::InvalidInput(
+            "enter the model id the provider uses".into(),
+        ));
     }
     if id.len() > MAX_MODEL_ID || id.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(AppError::InvalidInput("the model id can't contain spaces".into()));
+        return Err(AppError::InvalidInput(
+            "the model id can't contain spaces".into(),
+        ));
     }
     Ok(id.to_string())
 }
 
 fn validate_caps(caps: &ModelCapabilities) -> Result<(), AppError> {
-    for n in [caps.context_window, caps.max_output_tokens].into_iter().flatten() {
+    for n in [caps.context_window, caps.max_output_tokens]
+        .into_iter()
+        .flatten()
+    {
         if n == 0 || n > 100_000_000 {
-            return Err(AppError::InvalidInput("token limits must be between 1 and 100,000,000".into()));
+            return Err(AppError::InvalidInput(
+                "token limits must be between 1 and 100,000,000".into(),
+            ));
         }
     }
     Ok(())
@@ -293,16 +375,24 @@ pub fn add_manual_model(
     let display_name = match display_name.trim() {
         "" => model_id.clone(),
         name if name.chars().count() > MAX_NAME => {
-            return Err(AppError::InvalidInput(format!("the display name can be at most {MAX_NAME} characters")))
+            return Err(AppError::InvalidInput(format!(
+                "the display name can be at most {MAX_NAME} characters"
+            )))
         }
         name => name.to_string(),
     };
     let exists: bool = conn
-        .query_row("SELECT 1 FROM models WHERE provider_id = ?1 AND model_id = ?2", params![provider_id, model_id], |_| Ok(true))
+        .query_row(
+            "SELECT 1 FROM models WHERE provider_id = ?1 AND model_id = ?2",
+            params![provider_id, model_id],
+            |_| Ok(true),
+        )
         .optional()?
         .unwrap_or(false);
     if exists {
-        return Err(AppError::AlreadyExists(format!("{model_id} is already in this provider's list")));
+        return Err(AppError::AlreadyExists(format!(
+            "{model_id} is already in this provider's list"
+        )));
     }
     conn.execute(
         "INSERT INTO models (provider_id, model_id, display_name, user_json, manual) VALUES (?1, ?2, ?3, ?4, 1)",
@@ -320,12 +410,17 @@ pub fn set_model_capabilities(
 ) -> Result<ModelDescriptor, AppError> {
     let model = get_model(conn, provider_id, model_id)?;
     if capabilities.is_none() && model.manual && model.detected.is_none() {
-        return Err(AppError::InvalidInput("a manually added model needs its capabilities".into()));
+        return Err(AppError::InvalidInput(
+            "a manually added model needs its capabilities".into(),
+        ));
     }
     if let Some(caps) = capabilities {
         validate_caps(caps)?;
     }
-    let json = capabilities.map(serde_json::to_string).transpose().map_err(json_err)?;
+    let json = capabilities
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(json_err)?;
     conn.execute(
         "UPDATE models SET user_json = ?3 WHERE provider_id = ?1 AND model_id = ?2",
         params![provider_id, model_id, json],
@@ -334,12 +429,21 @@ pub fn set_model_capabilities(
 }
 
 /// Only manually added models can be removed; discovered ones come back on refresh.
-pub fn delete_manual_model(conn: &Connection, provider_id: &str, model_id: &str) -> Result<(), AppError> {
+pub fn delete_manual_model(
+    conn: &Connection,
+    provider_id: &str,
+    model_id: &str,
+) -> Result<(), AppError> {
     let model = get_model(conn, provider_id, model_id)?;
     if !model.manual {
-        return Err(AppError::InvalidInput("models the provider lists can't be removed, only overridden".into()));
+        return Err(AppError::InvalidInput(
+            "models the provider lists can't be removed, only overridden".into(),
+        ));
     }
-    conn.execute("DELETE FROM models WHERE provider_id = ?1 AND model_id = ?2", params![provider_id, model_id])?;
+    conn.execute(
+        "DELETE FROM models WHERE provider_id = ?1 AND model_id = ?2",
+        params![provider_id, model_id],
+    )?;
     Ok(())
 }
 
@@ -347,9 +451,15 @@ pub fn delete_manual_model(conn: &Connection, provider_id: &str, model_id: &str)
 
 pub fn load_defaults(conn: &Connection) -> Result<DefaultModels, AppError> {
     let raw: Option<String> = conn
-        .query_row("SELECT value FROM settings WHERE key = ?1", params![DEFAULTS_KEY], |r| r.get(0))
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![DEFAULTS_KEY],
+            |r| r.get(0),
+        )
         .optional()?;
-    Ok(raw.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+    Ok(raw
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
 }
 
 fn write_defaults(conn: &Connection, defaults: &DefaultModels) -> Result<(), AppError> {
@@ -362,11 +472,19 @@ fn write_defaults(conn: &Connection, defaults: &DefaultModels) -> Result<(), App
 }
 
 /// Saves the defaults after checking each model exists; the agent model must be able to call tools.
-pub fn save_defaults(conn: &Connection, defaults: &DefaultModels) -> Result<DefaultModels, AppError> {
-    for (slot, model_ref) in [("chat", &defaults.chat), ("agent", &defaults.agent), ("utility", &defaults.utility)] {
+pub fn save_defaults(
+    conn: &Connection,
+    defaults: &DefaultModels,
+) -> Result<DefaultModels, AppError> {
+    for (slot, model_ref) in [
+        ("chat", &defaults.chat),
+        ("agent", &defaults.agent),
+        ("utility", &defaults.utility),
+    ] {
         let Some(r) = model_ref else { continue };
-        let model = get_model(conn, &r.provider_id, &r.model_id)
-            .map_err(|_| AppError::InvalidInput(format!("the {slot} model {} isn't registered", r.model_id)))?;
+        let model = get_model(conn, &r.provider_id, &r.model_id).map_err(|_| {
+            AppError::InvalidInput(format!("the {slot} model {} isn't registered", r.model_id))
+        })?;
         if slot == "agent" && !model.capabilities.tool_calling {
             return Err(AppError::InvalidInput(format!(
                 "{} can't call tools, so it can't run the agent",
@@ -397,7 +515,10 @@ mod tests {
         DiscoveredModel {
             model_id: id.into(),
             display_name: id.to_uppercase(),
-            capabilities: ModelCapabilities { tool_calling: tools, ..Default::default() },
+            capabilities: ModelCapabilities {
+                tool_calling: tools,
+                ..Default::default()
+            },
             source: CapabilitySource::Builtin,
             pricing: None,
         }
@@ -406,18 +527,32 @@ mod tests {
     #[test]
     fn creates_lists_and_updates_providers() {
         let conn = open_in_memory().unwrap();
-        let p = insert_provider(&conn, "p1", &input("  OpenAI ", "https://api.openai.com/v1/"), "2026-01-01").unwrap();
+        let p = insert_provider(
+            &conn,
+            "p1",
+            &input("  OpenAI ", "https://api.openai.com/v1/"),
+            "2026-01-01",
+        )
+        .unwrap();
         assert_eq!(p.name, "OpenAI");
         assert_eq!(p.base_url, "https://api.openai.com/v1");
         assert_eq!(p.auth, ProviderAuth::None);
         assert!(p.enabled);
         let p = set_has_key(&conn, "p1", true).unwrap();
-        assert_eq!(p.auth, ProviderAuth::ApiKey { secret_ref: "relay/provider/p1".into() });
+        assert_eq!(
+            p.auth,
+            ProviderAuth::ApiKey {
+                secret_ref: "relay/provider/p1".into()
+            }
+        );
         let p = update_provider(&conn, "p1", &input("Work", "https://api.openai.com/v1")).unwrap();
         assert_eq!(p.name, "Work");
         assert!(!set_enabled(&conn, "p1", false).unwrap().enabled);
         assert_eq!(list_providers(&conn).unwrap().len(), 1);
-        assert!(matches!(get_provider(&conn, "nope"), Err(AppError::NotFound(_))));
+        assert!(matches!(
+            get_provider(&conn, "nope"),
+            Err(AppError::NotFound(_))
+        ));
     }
 
     #[test]
@@ -435,9 +570,16 @@ mod tests {
             assert!(insert_provider(&conn, "p", &i, "now").is_err(), "{k}");
         }
         let mut ok = input("A", "https://openrouter.ai/api/v1");
-        ok.headers.insert("HTTP-Referer".into(), "https://relay.example".into());
+        ok.headers
+            .insert("HTTP-Referer".into(), "https://relay.example".into());
         ok.headers.insert("X-Title".into(), "Relay".into());
-        assert_eq!(insert_provider(&conn, "p", &ok, "now").unwrap().headers.len(), 2);
+        assert_eq!(
+            insert_provider(&conn, "p", &ok, "now")
+                .unwrap()
+                .headers
+                .len(),
+            2
+        );
         assert!(insert_provider(&conn, "q", &input("", "https://x.test"), "now").is_err());
     }
 
@@ -445,8 +587,17 @@ mod tests {
     fn discovery_merges_with_overrides_and_manual_models() {
         let mut conn = open_in_memory().unwrap();
         insert_provider(&conn, "p", &input("A", "https://x.test/v1"), "now").unwrap();
-        apply_discovery(&mut conn, "p", &[discovered("a", false), discovered("b", true)]).unwrap();
-        let manual_caps = ModelCapabilities { tool_calling: true, context_window: Some(8192), ..Default::default() };
+        apply_discovery(
+            &mut conn,
+            "p",
+            &[discovered("a", false), discovered("b", true)],
+        )
+        .unwrap();
+        let manual_caps = ModelCapabilities {
+            tool_calling: true,
+            context_window: Some(8192),
+            ..Default::default()
+        };
         add_manual_model(&conn, "p", "custom-1", "", &manual_caps).unwrap();
         // Override "a" to say it can call tools.
         let a = set_model_capabilities(&conn, "p", "a", Some(&manual_caps)).unwrap();
@@ -456,9 +607,19 @@ mod tests {
 
         // Next listing drops "b" and still has "a".
         apply_discovery(&mut conn, "p", &[discovered("a", false)]).unwrap();
-        let ids: Vec<String> = list_models(&conn, Some("p")).unwrap().into_iter().map(|m| m.model_id).collect();
+        let ids: Vec<String> = list_models(&conn, Some("p"))
+            .unwrap()
+            .into_iter()
+            .map(|m| m.model_id)
+            .collect();
         assert_eq!(ids, ["a", "custom-1"]);
-        assert!(get_model(&conn, "p", "a").unwrap().capabilities.tool_calling, "override survives refresh");
+        assert!(
+            get_model(&conn, "p", "a")
+                .unwrap()
+                .capabilities
+                .tool_calling,
+            "override survives refresh"
+        );
 
         // Clearing the override falls back to what was discovered.
         let a = set_model_capabilities(&conn, "p", "a", None).unwrap();
@@ -479,7 +640,11 @@ mod tests {
         apply_discovery(&mut conn, "p", &[discovered("a", false)]).unwrap();
         add_manual_model(&conn, "p", "m", "", &ModelCapabilities::default()).unwrap();
         update_provider(&conn, "p", &input("A", "https://y.test/v1")).unwrap();
-        let ids: Vec<String> = list_models(&conn, Some("p")).unwrap().into_iter().map(|m| m.model_id).collect();
+        let ids: Vec<String> = list_models(&conn, Some("p"))
+            .unwrap()
+            .into_iter()
+            .map(|m| m.model_id)
+            .collect();
         assert_eq!(ids, ["m"]);
     }
 
@@ -487,21 +652,44 @@ mod tests {
     fn defaults_are_validated_and_cleared_with_their_provider() {
         let mut conn = open_in_memory().unwrap();
         insert_provider(&conn, "p", &input("A", "https://x.test/v1"), "now").unwrap();
-        apply_discovery(&mut conn, "p", &[discovered("chatty", false), discovered("tooly", true)]).unwrap();
-        let r = |id: &str| Some(ModelRef { provider_id: "p".into(), model_id: id.into() });
+        apply_discovery(
+            &mut conn,
+            "p",
+            &[discovered("chatty", false), discovered("tooly", true)],
+        )
+        .unwrap();
+        let r = |id: &str| {
+            Some(ModelRef {
+                provider_id: "p".into(),
+                model_id: id.into(),
+            })
+        };
 
-        let bad_agent = DefaultModels { agent: r("chatty"), ..Default::default() };
+        let bad_agent = DefaultModels {
+            agent: r("chatty"),
+            ..Default::default()
+        };
         assert!(save_defaults(&conn, &bad_agent).is_err());
-        let missing = DefaultModels { chat: r("ghost"), ..Default::default() };
+        let missing = DefaultModels {
+            chat: r("ghost"),
+            ..Default::default()
+        };
         assert!(save_defaults(&conn, &missing).is_err());
 
-        let good = DefaultModels { chat: r("chatty"), agent: r("tooly"), utility: r("chatty") };
+        let good = DefaultModels {
+            chat: r("chatty"),
+            agent: r("tooly"),
+            utility: r("chatty"),
+        };
         assert_eq!(save_defaults(&conn, &good).unwrap(), good);
         assert_eq!(load_defaults(&conn).unwrap(), good);
 
         delete_provider(&conn, "p").unwrap();
         assert_eq!(load_defaults(&conn).unwrap(), DefaultModels::default());
-        assert!(list_models(&conn, None).unwrap().is_empty(), "models cascade with their provider");
+        assert!(
+            list_models(&conn, None).unwrap().is_empty(),
+            "models cascade with their provider"
+        );
     }
 
     #[test]
@@ -515,6 +703,10 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert!(cols.iter().all(|c| !c.contains("secret") && c != "api_key" && c != "key"), "{cols:?}");
+        assert!(
+            cols.iter()
+                .all(|c| !c.contains("secret") && c != "api_key" && c != "key"),
+            "{cols:?}"
+        );
     }
 }

@@ -18,14 +18,39 @@ use crate::AppError;
 /// no stray provider key or engine setting leaks in.
 const KEEP_ENV: &[&str] = &[
     // Windows
-    "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "PATHEXT", "SystemDrive", "TEMP", "TMP",
-    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles",
-    "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE", "OS", "USERNAME", "COMPUTERNAME",
+    "SystemRoot",
+    "SYSTEMROOT",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+    "SystemDrive",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "CommonProgramFiles",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "OS",
+    "USERNAME",
+    "COMPUTERNAME",
     // Unix
-    "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "SHELL",
+    "HOME",
+    "USER",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "SHELL",
     // Both
-    "PATH", "Path",
+    "PATH",
+    "Path",
 ];
 
 const ENGINE_FLAGS: &[(&str, &str)] = &[
@@ -51,12 +76,18 @@ pub fn locate_binary() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         let triple = env!("RELAY_TARGET_TRIPLE");
         let ext = if cfg!(windows) { ".exe" } else { "" };
-        let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries").join(format!("opencode-{triple}{ext}"));
+        let dev = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(format!("opencode-{triple}{ext}"));
         if dev.is_file() {
             return Some(dev);
         }
     }
-    let exe = if cfg!(windows) { "opencode.exe" } else { "opencode" };
+    let exe = if cfg!(windows) {
+        "opencode.exe"
+    } else {
+        "opencode"
+    };
     let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     Some(dir.join(exe)).filter(|p| p.is_file())
 }
@@ -65,7 +96,11 @@ fn base64(input: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         for i in 0..4 {
             if i <= chunk.len() {
@@ -79,7 +114,11 @@ fn base64(input: &[u8]) -> String {
 }
 
 fn random_secret() -> String {
-    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+    format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
 }
 
 /// Called for each event from the engine: `(type, data)`.
@@ -127,7 +166,9 @@ fn engine_error(what: &str, status: u16, body: &str) -> AppError {
         .ok()
         .and_then(|v| v.get("message").and_then(Value::as_str).map(str::to_string))
         .unwrap_or_else(|| body.chars().take(300).collect());
-    AppError::Internal(format!("The agent engine refused to {what} ({status}): {message}"))
+    AppError::Internal(format!(
+        "The agent engine refused to {what} ({status}): {message}"
+    ))
 }
 
 impl Engine {
@@ -135,12 +176,16 @@ impl Engine {
         // An engine left behind by a Relay that was killed (no clean exit) still holds its
         // data directory: stop it first.
         let pid_file = spec.home.join("engine.pid");
-        if let Some(pid) = std::fs::read_to_string(&pid_file).ok().and_then(|p| p.trim().parse::<u32>().ok()) {
+        if let Some(pid) = std::fs::read_to_string(&pid_file)
+            .ok()
+            .and_then(|p| p.trim().parse::<u32>().ok())
+        {
             kill_stale_engine(pid, spec.binary);
         }
         let config_dir = spec.home.join("config").join("opencode");
         std::fs::create_dir_all(&config_dir)?;
-        let text = serde_json::to_string_pretty(&spec.config.json).map_err(|e| AppError::Internal(e.to_string()))?;
+        let text = serde_json::to_string_pretty(&spec.config.json)
+            .map_err(|e| AppError::Internal(e.to_string()))?;
         std::fs::write(config_dir.join("opencode.json"), text)?;
 
         let password = random_secret();
@@ -156,23 +201,41 @@ impl Engine {
                 cmd.env(k, v);
             }
         }
-        for (k, sub) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state")] {
+        for (k, sub) in [
+            ("XDG_CONFIG_HOME", "config"),
+            ("XDG_DATA_HOME", "data"),
+            ("XDG_CACHE_HOME", "cache"),
+            ("XDG_STATE_HOME", "state"),
+        ] {
             cmd.env(k, spec.home.join(sub));
         }
         cmd.envs(ENGINE_FLAGS.iter().copied());
         cmd.env("OPENCODE_PASSWORD", &password);
-        cmd.envs(spec.config.env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        cmd.envs(
+            spec.config
+                .env
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str())),
+        );
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = cmd.spawn().map_err(|e| AppError::Internal(format!("Couldn't start the agent engine: {e}")))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AppError::Internal(format!("Couldn't start the agent engine: {e}")))?;
         let _ = std::fs::write(&pid_file, child.id().to_string());
 
         // The engine prints "server listening on http://127.0.0.1:<port>" once it is ready.
-        let stdout = child.stdout.take().ok_or_else(|| AppError::Internal("no engine stdout".into()))?;
-        let stderr = child.stderr.take().ok_or_else(|| AppError::Internal("no engine stderr".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| AppError::Internal("no engine stdout".into()))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| AppError::Internal("no engine stderr".into()))?;
         let log_tail = Arc::new(Mutex::new(String::new()));
         let (ready_tx, ready_rx) = mpsc::channel::<String>();
         spawn_log_reader(stdout, Arc::clone(&log_tail), Some(ready_tx));
@@ -183,13 +246,19 @@ impl Engine {
             Err(_) => {
                 kill_tree(&mut child);
                 let tail = log_tail.lock().map(|t| t.clone()).unwrap_or_default();
-                return Err(AppError::Internal(format!("The agent engine didn't start in time.{}", last_lines(&tail))));
+                return Err(AppError::Internal(format!(
+                    "The agent engine didn't start in time.{}",
+                    last_lines(&tail)
+                )));
             }
         };
 
         let mut engine = Self {
             base,
-            auth: format!("Basic {}", base64(format!("opencode:{password}").as_bytes())),
+            auth: format!(
+                "Basic {}",
+                base64(format!("opencode:{password}").as_bytes())
+            ),
             version: String::new(),
             http: agent(Some(Duration::from_secs(120))),
             child: Mutex::new(Some(child)),
@@ -198,7 +267,11 @@ impl Engine {
         };
         // Dropping `engine` on error stops the process.
         let info = engine.get("/api/info")?;
-        engine.version = info.get("version").and_then(Value::as_str).unwrap_or("unknown").to_string();
+        engine.version = info
+            .get("version")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
         let engine = Arc::new(engine);
 
         engine.spawn_event_stream(spec.on_event);
@@ -224,7 +297,8 @@ impl Engine {
         if body.trim().is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_str(&body).map_err(|e| AppError::Internal(format!("agent engine sent invalid JSON: {e}")))
+        serde_json::from_str(&body)
+            .map_err(|e| AppError::Internal(format!("agent engine sent invalid JSON: {e}")))
     }
 
     pub fn get(&self, path: &str) -> Result<Value, AppError> {
@@ -240,64 +314,89 @@ impl Engine {
     pub fn send(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
         let url = self.url(path);
         let result = match (method, body) {
-            ("DELETE", _) => self.http.delete(&url).header("Authorization", &self.auth).call(),
+            ("DELETE", _) => self
+                .http
+                .delete(&url)
+                .header("Authorization", &self.auth)
+                .call(),
             (_, Some(b)) => self
                 .http
                 .post(&url)
                 .header("Authorization", &self.auth)
                 .header("Content-Type", "application/json")
                 .send(b.to_string()),
-            (_, None) => self.http.post(&url).header("Authorization", &self.auth).send_empty(),
+            (_, None) => self
+                .http
+                .post(&url)
+                .header("Authorization", &self.auth)
+                .send_empty(),
         };
-        let resp = result.map_err(|e| AppError::Internal(format!("The agent engine isn't answering: {e}")))?;
+        let resp = result
+            .map_err(|e| AppError::Internal(format!("The agent engine isn't answering: {e}")))?;
         Self::read_body(resp, "do that")
     }
 
     fn spawn_event_stream(self: &Arc<Self>, on_event: EventSink) {
         let this = Arc::clone(self);
-        let _ = std::thread::Builder::new().name("relay-agent-events".into()).spawn(move || {
-            // The engine sends a heartbeat comment regularly, so a silent minute means trouble.
-            let stream_agent = agent(Some(Duration::from_secs(60)));
-            while !this.stopping.load(Ordering::SeqCst) {
-                let resp = stream_agent.get(&this.url("/api/event")).header("Authorization", &this.auth).header("Accept", "text/event-stream").call();
-                if let Ok(resp) = resp {
-                    if resp.status().is_success() {
-                        let reader = resp.into_body().into_with_config().limit(u64::MAX).reader();
-                        read_sse(BufReader::new(reader), &this.stopping, on_event.as_ref());
+        let _ = std::thread::Builder::new()
+            .name("relay-agent-events".into())
+            .spawn(move || {
+                // The engine sends a heartbeat comment regularly, so a silent minute means trouble.
+                let stream_agent = agent(Some(Duration::from_secs(60)));
+                while !this.stopping.load(Ordering::SeqCst) {
+                    let resp = stream_agent
+                        .get(&this.url("/api/event"))
+                        .header("Authorization", &this.auth)
+                        .header("Accept", "text/event-stream")
+                        .call();
+                    if let Ok(resp) = resp {
+                        if resp.status().is_success() {
+                            let reader =
+                                resp.into_body().into_with_config().limit(u64::MAX).reader();
+                            read_sse(BufReader::new(reader), &this.stopping, on_event.as_ref());
+                        }
                     }
+                    if this.stopping.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    // Reconnect. Events sent in between are lost; the UI reloads history when a
+                    // request ends, so the transcript still ends up complete.
+                    std::thread::sleep(Duration::from_secs(1));
                 }
-                if this.stopping.load(Ordering::SeqCst) {
-                    break;
-                }
-                // Reconnect. Events sent in between are lost; the UI reloads history when a
-                // request ends, so the transcript still ends up complete.
-                std::thread::sleep(Duration::from_secs(1));
-            }
-        });
+            });
     }
 
-    fn spawn_exit_watch(self: &Arc<Self>, log_tail: Arc<Mutex<String>>, on_exit: Box<dyn FnOnce(String) + Send>) {
+    fn spawn_exit_watch(
+        self: &Arc<Self>,
+        log_tail: Arc<Mutex<String>>,
+        on_exit: Box<dyn FnOnce(String) + Send>,
+    ) {
         let this = Arc::clone(self);
-        let _ = std::thread::Builder::new().name("relay-agent-watch".into()).spawn(move || loop {
-            std::thread::sleep(Duration::from_millis(500));
-            if this.stopping.load(Ordering::SeqCst) {
-                return;
-            }
-            let exited = match this.child.lock() {
-                Ok(mut guard) => match guard.as_mut().map(Child::try_wait) {
-                    Some(Ok(Some(status))) => Some(status.to_string()),
-                    Some(Err(e)) => Some(e.to_string()),
-                    _ => None,
-                },
-                Err(_) => Some("lock poisoned".into()),
-            };
-            if let Some(status) = exited {
-                this.stopping.store(true, Ordering::SeqCst);
-                let tail = log_tail.lock().map(|t| t.clone()).unwrap_or_default();
-                on_exit(format!("The agent engine stopped unexpectedly ({status}).{}", last_lines(&tail)));
-                return;
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("relay-agent-watch".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(500));
+                if this.stopping.load(Ordering::SeqCst) {
+                    return;
+                }
+                let exited = match this.child.lock() {
+                    Ok(mut guard) => match guard.as_mut().map(Child::try_wait) {
+                        Some(Ok(Some(status))) => Some(status.to_string()),
+                        Some(Err(e)) => Some(e.to_string()),
+                        _ => None,
+                    },
+                    Err(_) => Some("lock poisoned".into()),
+                };
+                if let Some(status) = exited {
+                    this.stopping.store(true, Ordering::SeqCst);
+                    let tail = log_tail.lock().map(|t| t.clone()).unwrap_or_default();
+                    on_exit(format!(
+                        "The agent engine stopped unexpectedly ({status}).{}",
+                        last_lines(&tail)
+                    ));
+                    return;
+                }
+            });
     }
 
     pub fn stop(&self) {
@@ -318,44 +417,64 @@ impl Drop for Engine {
 }
 
 fn last_lines(tail: &str) -> String {
-    let lines: Vec<&str> = tail.lines().rev().filter(|l| !l.trim().is_empty()).take(3).collect();
+    let lines: Vec<&str> = tail
+        .lines()
+        .rev()
+        .filter(|l| !l.trim().is_empty())
+        .take(3)
+        .collect();
     if lines.is_empty() {
         return String::new();
     }
     let text: Vec<&str> = lines.into_iter().rev().collect();
     // The engine's log never contains keys (checked against 2.5.1), but scrub anyway.
-    format!(" Last output: {}", crate::exec::redact::redact_text(&text.join(" | ")))
+    format!(
+        " Last output: {}",
+        crate::exec::redact::redact_text(&text.join(" | "))
+    )
 }
 
-fn spawn_log_reader<R: Read + Send + 'static>(pipe: R, tail: Arc<Mutex<String>>, ready: Option<mpsc::Sender<String>>) {
-    let _ = std::thread::Builder::new().name("relay-agent-log".into()).spawn(move || {
-        let mut ready = ready;
-        for line in BufReader::new(pipe).lines() {
-            let Ok(line) = line else { break };
-            if let Some(tx) = &ready {
-                if let Some(url) = line.strip_prefix("server listening on ") {
-                    let url = url.trim().trim_end_matches('/').to_string();
-                    if url.starts_with("http://127.0.0.1:") {
-                        let _ = tx.send(url);
-                        ready = None;
+fn spawn_log_reader<R: Read + Send + 'static>(
+    pipe: R,
+    tail: Arc<Mutex<String>>,
+    ready: Option<mpsc::Sender<String>>,
+) {
+    let _ = std::thread::Builder::new()
+        .name("relay-agent-log".into())
+        .spawn(move || {
+            let mut ready = ready;
+            for line in BufReader::new(pipe).lines() {
+                let Ok(line) = line else { break };
+                if let Some(tx) = &ready {
+                    if let Some(url) = line.strip_prefix("server listening on ") {
+                        let url = url.trim().trim_end_matches('/').to_string();
+                        if url.starts_with("http://127.0.0.1:") {
+                            let _ = tx.send(url);
+                            ready = None;
+                        }
+                    }
+                }
+                if let Ok(mut t) = tail.lock() {
+                    t.push_str(&line);
+                    t.push('\n');
+                    if t.len() > MAX_LOG_TAIL {
+                        let cut = t.len() - MAX_LOG_TAIL;
+                        let cut = (cut..t.len())
+                            .find(|i| t.is_char_boundary(*i))
+                            .unwrap_or(t.len());
+                        t.drain(..cut);
                     }
                 }
             }
-            if let Ok(mut t) = tail.lock() {
-                t.push_str(&line);
-                t.push('\n');
-                if t.len() > MAX_LOG_TAIL {
-                    let cut = t.len() - MAX_LOG_TAIL;
-                    let cut = (cut..t.len()).find(|i| t.is_char_boundary(*i)).unwrap_or(t.len());
-                    t.drain(..cut);
-                }
-            }
-        }
-    });
+        });
 }
 
 /// Reads server-sent events (`data:` lines, blank line ends an event) until the stream ends.
-pub fn read_sse<R: BufRead>(mut reader: R, stop: &AtomicBool, on_event: &(dyn Fn(&str, &Value) + Send + Sync)) {
+pub fn read_sse<R: BufRead>(
+    mut reader: R,
+    stop: &AtomicBool,
+    on_event: &(dyn Fn(&str, &Value) + Send + Sync),
+) {
     let mut data = String::new();
     let mut line = String::new();
     loop {
@@ -371,7 +490,11 @@ pub fn read_sse<R: BufRead>(mut reader: R, stop: &AtomicBool, on_event: &(dyn Fn
         if l.is_empty() {
             if !data.is_empty() {
                 if let Ok(ev) = serde_json::from_str::<Value>(&data) {
-                    let kind = ev.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+                    let kind = ev
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
                     let payload = ev.get("data").cloned().unwrap_or(Value::Null);
                     on_event(&kind, &payload);
                 }
@@ -393,7 +516,12 @@ fn kill_stale_engine(pid: u32, binary: &Path) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let Some(name) = binary.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { return };
+        let Some(name) = binary
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+        else {
+            return;
+        };
         let out = Command::new("tasklist")
             .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
             .stdin(Stdio::null())
@@ -439,7 +567,13 @@ mod tests {
 
     #[test]
     fn base64_matches_rfc4648() {
-        for (input, expected) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("opencode:pw", "b3BlbmNvZGU6cHc=")] {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("opencode:pw", "b3BlbmNvZGU6cHc="),
+        ] {
             assert_eq!(base64(input.as_bytes()), expected);
         }
     }
@@ -448,7 +582,9 @@ mod tests {
     fn parses_server_sent_events() {
         let text = "data: {\"type\":\"server.connected\",\"data\":{}}\n\n: heartbeat\n\ndata: {\"type\":\"session.text.delta\",\"data\":{\"delta\":\"hi\"}}\r\n\r\n";
         let seen = Mutex::new(Vec::new());
-        read_sse(text.as_bytes(), &AtomicBool::new(false), &|kind, data| seen.lock().unwrap().push((kind.to_string(), data.clone())));
+        read_sse(text.as_bytes(), &AtomicBool::new(false), &|kind, data| {
+            seen.lock().unwrap().push((kind.to_string(), data.clone()))
+        });
         let seen = seen.into_inner().unwrap();
         assert_eq!(seen.len(), 2);
         assert_eq!(seen[1].0, "session.text.delta");

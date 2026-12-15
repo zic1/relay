@@ -37,7 +37,9 @@ pub fn validate_key(key: &str) -> Result<String, AppError> {
         return Err(AppError::InvalidInput("the API key is too long".into()));
     }
     if key.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(AppError::InvalidInput("the API key contains spaces or line breaks".into()));
+        return Err(AppError::InvalidInput(
+            "the API key contains spaces or line breaks".into(),
+        ));
     }
     Ok(key.to_string())
 }
@@ -52,7 +54,9 @@ fn store_error(err: keyring::Error) -> AppError {
 
 impl SecretStore for KeyringStore {
     fn set(&self, account: &str, secret: &str) -> Result<(), AppError> {
-        keyring::Entry::new(SERVICE, account).and_then(|e| e.set_password(secret)).map_err(store_error)
+        keyring::Entry::new(SERVICE, account)
+            .and_then(|e| e.set_password(secret))
+            .map_err(store_error)
     }
 
     fn get(&self, account: &str) -> Result<Option<String>, AppError> {
@@ -79,7 +83,10 @@ pub struct MemoryStore(std::sync::Mutex<std::collections::HashMap<String, String
 #[cfg(test)]
 impl SecretStore for MemoryStore {
     fn set(&self, account: &str, secret: &str) -> Result<(), AppError> {
-        self.0.lock().unwrap().insert(account.to_string(), secret.to_string());
+        self.0
+            .lock()
+            .unwrap()
+            .insert(account.to_string(), secret.to_string());
         Ok(())
     }
     fn get(&self, account: &str) -> Result<Option<String>, AppError> {
@@ -120,7 +127,10 @@ mod tests {
         let store = KeyringStore;
         assert_eq!(store.get(&account).unwrap(), None);
         store.set(&account, "relay-keyring-test-value").unwrap();
-        assert_eq!(store.get(&account).unwrap().as_deref(), Some("relay-keyring-test-value"));
+        assert_eq!(
+            store.get(&account).unwrap().as_deref(),
+            Some("relay-keyring-test-value")
+        );
         store.delete(&account).unwrap();
         store.delete(&account).unwrap();
         assert_eq!(store.get(&account).unwrap(), None);

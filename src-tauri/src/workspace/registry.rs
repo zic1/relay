@@ -42,11 +42,18 @@ pub fn upsert(conn: &Connection, canonical_root: &Path) -> Result<Workspace, App
         .unwrap_or_else(|| root_path.clone());
     let now = Utc::now().to_rfc3339();
     let existing: Option<String> = conn
-        .query_row("SELECT id FROM workspaces WHERE root_path = ?1", [&root_path], |r| r.get(0))
+        .query_row(
+            "SELECT id FROM workspaces WHERE root_path = ?1",
+            [&root_path],
+            |r| r.get(0),
+        )
         .optional()?;
     let id = match existing {
         Some(id) => {
-            conn.execute("UPDATE workspaces SET last_opened_at = ?1 WHERE id = ?2", params![now, id])?;
+            conn.execute(
+                "UPDATE workspaces SET last_opened_at = ?1 WHERE id = ?2",
+                params![now, id],
+            )?;
             id
         }
         None => {
@@ -80,9 +87,12 @@ pub fn touch(conn: &Connection, id: &str) -> Result<(), AppError> {
 }
 
 pub fn list_recent(conn: &Connection) -> Result<Vec<Workspace>, AppError> {
-    let mut stmt =
-        conn.prepare("SELECT id, name, root_path, last_opened_at FROM workspaces ORDER BY last_opened_at DESC")?;
-    let rows = stmt.query_map([], |r| Ok(from_row(r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    let mut stmt = conn.prepare(
+        "SELECT id, name, root_path, last_opened_at FROM workspaces ORDER BY last_opened_at DESC",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(from_row(r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 

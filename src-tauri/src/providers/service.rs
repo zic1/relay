@@ -11,7 +11,10 @@ use super::adapters::{list_models, Target};
 use super::http::Http;
 use super::secrets::{provider_account, validate_key, SecretStore};
 use super::store;
-use super::types::{DiscoveredModel, ModelDescriptor, ProviderAuth, ProviderConfig, ProviderError, ProviderErrorKind, ProviderInput, ProviderStatus};
+use super::types::{
+    DiscoveredModel, ModelDescriptor, ProviderAuth, ProviderConfig, ProviderError,
+    ProviderErrorKind, ProviderInput, ProviderStatus,
+};
 use crate::AppError;
 
 pub struct ProviderService {
@@ -21,18 +24,31 @@ pub struct ProviderService {
 }
 
 impl ProviderService {
-    pub fn new(db: Arc<Mutex<Connection>>, http: Arc<dyn Http>, secrets: Arc<dyn SecretStore>) -> Self {
+    pub fn new(
+        db: Arc<Mutex<Connection>>,
+        http: Arc<dyn Http>,
+        secrets: Arc<dyn SecretStore>,
+    ) -> Self {
         Self { db, http, secrets }
     }
 
     pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {
-        self.db.lock().map_err(|_| AppError::Internal("database lock poisoned".into()))
+        self.db
+            .lock()
+            .map_err(|_| AppError::Internal("database lock poisoned".into()))
     }
 
     /// Creates a provider and stores its key (if any) in the credential store.
     /// If the key can't be stored, the provider isn't created.
-    pub fn create(&self, input: &ProviderInput, api_key: Option<&str>) -> Result<ProviderConfig, AppError> {
-        let key = api_key.filter(|k| !k.trim().is_empty()).map(validate_key).transpose()?;
+    pub fn create(
+        &self,
+        input: &ProviderInput,
+        api_key: Option<&str>,
+    ) -> Result<ProviderConfig, AppError> {
+        let key = api_key
+            .filter(|k| !k.trim().is_empty())
+            .map(validate_key)
+            .transpose()?;
         let id = uuid::Uuid::new_v4().to_string();
         let provider = store::insert_provider(&*self.db()?, &id, input, &Utc::now().to_rfc3339())?;
         let Some(key) = key else { return Ok(provider) };
@@ -65,14 +81,19 @@ impl ProviderService {
     fn key_for(&self, provider: &ProviderConfig) -> Result<Option<String>, ProviderError> {
         match provider.auth {
             ProviderAuth::None => Ok(None),
-            ProviderAuth::ApiKey { .. } => match self.secrets.get(&provider_account(&provider.id)) {
-                Ok(Some(key)) => Ok(Some(key)),
-                Ok(None) => Err(ProviderError::new(
-                    ProviderErrorKind::Auth,
-                    "The saved API key is missing from the credential store. Save it again.",
-                )),
-                Err(err) => Err(ProviderError::new(ProviderErrorKind::Unknown, err.to_string())),
-            },
+            ProviderAuth::ApiKey { .. } => {
+                match self.secrets.get(&provider_account(&provider.id)) {
+                    Ok(Some(key)) => Ok(Some(key)),
+                    Ok(None) => Err(ProviderError::new(
+                        ProviderErrorKind::Auth,
+                        "The saved API key is missing from the credential store. Save it again.",
+                    )),
+                    Err(err) => Err(ProviderError::new(
+                        ProviderErrorKind::Unknown,
+                        err.to_string(),
+                    )),
+                }
+            }
         }
     }
 
@@ -93,7 +114,11 @@ impl ProviderService {
         Ok((provider, key))
     }
 
-    fn discover(&self, id: &str, detailed: bool) -> Result<(Vec<DiscoveredModel>, u64), ProviderError> {
+    fn discover(
+        &self,
+        id: &str,
+        detailed: bool,
+    ) -> Result<(Vec<DiscoveredModel>, u64), ProviderError> {
         let provider = store::get_provider(&*self.db().map_err(internal)?, id).map_err(internal)?;
         let key = self.key_for(&provider)?;
         let target = Target {
@@ -112,7 +137,11 @@ impl ProviderService {
         store::get_provider(&*self.db()?, id)?;
         let checked_at = Utc::now().to_rfc3339();
         Ok(match self.discover(id, false) {
-            Ok((models, latency_ms)) => ProviderStatus::Ok { checked_at, latency_ms, model_count: models.len() },
+            Ok((models, latency_ms)) => ProviderStatus::Ok {
+                checked_at,
+                latency_ms,
+                model_count: models.len(),
+            },
             Err(error) => ProviderStatus::Error { checked_at, error },
         })
     }
@@ -120,7 +149,9 @@ impl ProviderService {
     /// Lists the provider's models and stores them, keeping manual models and overrides.
     pub fn refresh(&self, id: &str) -> Result<Vec<ModelDescriptor>, AppError> {
         store::get_provider(&*self.db()?, id)?;
-        let (models, _) = self.discover(id, true).map_err(|e| AppError::Provider(e.message))?;
+        let (models, _) = self
+            .discover(id, true)
+            .map_err(|e| AppError::Provider(e.message))?;
         let mut conn = self.db()?;
         store::apply_discovery(&mut conn, id, &models)?;
         store::list_models(&conn, Some(id))
@@ -146,15 +177,26 @@ mod tests {
     impl Http for Canned {
         fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ProviderError> {
             self.2.lock().unwrap().push(request.clone());
-            Ok(HttpResponse { status: self.0, retry_after: None, body: self.1.to_string() })
+            Ok(HttpResponse {
+                status: self.0,
+                retry_after: None,
+                body: self.1.to_string(),
+            })
         }
     }
 
-    fn service(status: u16, body: &'static str) -> (ProviderService, Arc<MemoryStore>, Arc<Canned>) {
+    fn service(
+        status: u16,
+        body: &'static str,
+    ) -> (ProviderService, Arc<MemoryStore>, Arc<Canned>) {
         let db = Arc::new(Mutex::new(open_in_memory().unwrap()));
         let secrets = Arc::new(MemoryStore::default());
         let http = Arc::new(Canned(status, body, Mutex::new(Vec::new())));
-        (ProviderService::new(db, http.clone(), secrets.clone()), secrets, http)
+        (
+            ProviderService::new(db, http.clone(), secrets.clone()),
+            secrets,
+            http,
+        )
     }
 
     fn openai() -> ProviderInput {
@@ -174,7 +216,10 @@ mod tests {
         let (svc, secrets, _) = service(200, r#"{"data":[]}"#);
         let p = svc.create(&openai(), Some(KEY)).unwrap();
         assert!(matches!(p.auth, ProviderAuth::ApiKey { .. }));
-        assert_eq!(secrets.get(&provider_account(&p.id)).unwrap().as_deref(), Some(KEY));
+        assert_eq!(
+            secrets.get(&provider_account(&p.id)).unwrap().as_deref(),
+            Some(KEY)
+        );
 
         let conn = svc.db().unwrap();
         let dump: String = conn
@@ -186,7 +231,10 @@ mod tests {
             .unwrap();
         assert!(!dump.contains(KEY));
         let json = serde_json::to_string(&p).unwrap();
-        assert!(!json.contains(KEY), "the config sent to the WebView has no key");
+        assert!(
+            !json.contains(KEY),
+            "the config sent to the WebView has no key"
+        );
     }
 
     #[test]
@@ -209,8 +257,14 @@ mod tests {
             ProviderStatus::Ok { model_count, .. } => assert_eq!(model_count, 2),
             other => panic!("{other:?}"),
         }
-        assert!(store::list_models(&svc.db().unwrap(), None).unwrap().is_empty());
-        let auth = http.2.lock().unwrap()[0].headers.iter().find(|(k, _)| k == "authorization").cloned();
+        assert!(store::list_models(&svc.db().unwrap(), None)
+            .unwrap()
+            .is_empty());
+        let auth = http.2.lock().unwrap()[0]
+            .headers
+            .iter()
+            .find(|(k, _)| k == "authorization")
+            .cloned();
         assert_eq!(auth.map(|(_, v)| v), Some(format!("Bearer {KEY}")));
 
         let (svc, _, _) = service(401, r#"{"error":{"message":"bad key"}}"#);

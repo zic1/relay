@@ -26,7 +26,10 @@ impl ChatEvents for TauriChatEvents {
 }
 
 #[tauri::command(async)]
-pub fn conversation_list(state: State<'_, AppState>, workspace_id: String) -> Result<Vec<Conversation>, AppError> {
+pub fn conversation_list(
+    state: State<'_, AppState>,
+    workspace_id: String,
+) -> Result<Vec<Conversation>, AppError> {
     state.chat.list(&workspace_id)
 }
 
@@ -42,12 +45,29 @@ pub fn conversation_create(
 }
 
 #[tauri::command(async)]
-pub fn conversation_rename(state: State<'_, AppState>, id: String, title: String) -> Result<Conversation, AppError> {
+pub fn conversation_rename(
+    state: State<'_, AppState>,
+    id: String,
+    title: String,
+) -> Result<Conversation, AppError> {
     state.chat.rename(&id, &title)
 }
 
 #[tauri::command(async)]
-pub fn conversation_set_model(state: State<'_, AppState>, id: String, model: ModelRef) -> Result<Conversation, AppError> {
+pub fn conversation_set_instructions(
+    state: State<'_, AppState>,
+    id: String,
+    instructions: String,
+) -> Result<Conversation, AppError> {
+    state.chat.set_instructions(&id, &instructions)
+}
+
+#[tauri::command(async)]
+pub fn conversation_set_model(
+    state: State<'_, AppState>,
+    id: String,
+    model: ModelRef,
+) -> Result<Conversation, AppError> {
     state.chat.set_model(&id, &model)
 }
 
@@ -57,7 +77,10 @@ pub fn conversation_delete(state: State<'_, AppState>, id: String) -> Result<(),
 }
 
 #[tauri::command(async)]
-pub fn conversation_messages(state: State<'_, AppState>, id: String) -> Result<Vec<Message>, AppError> {
+pub fn conversation_messages(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<Message>, AppError> {
     state.chat.messages(&id)
 }
 
@@ -75,6 +98,17 @@ pub fn chat_send(
         attachments::read(&*state.scope(&conversation.workspace_id)?, &attachments)?
     };
     state.chat.send(&conversation_id, &text, files)
+}
+
+/// Replaces an earlier message of the user's and answers again from there; the messages after
+/// it are removed. Its attachments are kept as they were sent.
+#[tauri::command(async)]
+pub fn chat_edit(
+    state: State<'_, AppState>,
+    message_id: String,
+    text: String,
+) -> Result<SendResult, AppError> {
+    state.chat.edit(&message_id, &text)
 }
 
 #[tauri::command(async)]

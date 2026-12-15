@@ -1,4 +1,4 @@
-﻿//! Workspace and file commands.
+//! Workspace and file commands.
 //!
 //! Approval model: a folder becomes a workspace only when the user picks it in the
 //! native dialog (`workspace_pick`). The WebView can never pass an absolute path.
@@ -24,18 +24,31 @@ fn activate(app: &AppHandle, state: &AppState, ws: &Workspace) -> Result<(), App
     }
     let scope = Arc::new(Scope::new(&PathBuf::from(&ws.root_path))?);
     let watcher = watcher::start(app.clone(), ws.id.clone(), Arc::clone(&scope))?;
-    open.insert(ws.id.clone(), OpenWorkspace::new(Arc::clone(&scope), watcher));
+    open.insert(
+        ws.id.clone(),
+        OpenWorkspace::new(Arc::clone(&scope), watcher),
+    );
     state.agent.open_workspace(&ws.id, &ws.name, scope)?;
     Ok(())
 }
 
 /// Shows the native folder picker. Returns `None` if the user cancels.
 #[tauri::command(async)]
-pub fn workspace_pick(app: AppHandle, state: State<'_, AppState>) -> Result<Option<Workspace>, AppError> {
-    let Some(picked) = app.dialog().file().set_title("Open folder as workspace").blocking_pick_folder() else {
+pub fn workspace_pick(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<Workspace>, AppError> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Open folder as workspace")
+        .blocking_pick_folder()
+    else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| AppError::InvalidPath(e.to_string()))?;
+    let path = picked
+        .into_path()
+        .map_err(|e| AppError::InvalidPath(e.to_string()))?;
     let root = dunce::canonicalize(&path)?;
     let ws = registry::upsert(&*state.db()?, &root)?;
     activate(&app, &state, &ws)?;
@@ -44,12 +57,19 @@ pub fn workspace_pick(app: AppHandle, state: State<'_, AppState>) -> Result<Opti
 
 /// Reopens a previously approved workspace by id.
 #[tauri::command(async)]
-pub fn workspace_open(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Workspace, AppError> {
+pub fn workspace_open(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Workspace, AppError> {
     let ws = {
         let db = state.db()?;
         let ws = registry::get(&db, &id)?;
         if !ws.available {
-            return Err(AppError::NotFound(format!("folder no longer exists: {}", ws.root_path)));
+            return Err(AppError::NotFound(format!(
+                "folder no longer exists: {}",
+                ws.root_path
+            )));
         }
         registry::touch(&db, &id)?;
         registry::get(&db, &id)?
@@ -82,12 +102,20 @@ pub fn workspace_forget(state: State<'_, AppState>, id: String) -> Result<(), Ap
 }
 
 #[tauri::command(async)]
-pub fn fs_list_dir(state: State<'_, AppState>, workspace_id: String, path: String) -> Result<Vec<FileEntry>, AppError> {
+pub fn fs_list_dir(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    path: String,
+) -> Result<Vec<FileEntry>, AppError> {
     fs_ops::list_dir(&*state.scope(&workspace_id)?, &path)
 }
 
 #[tauri::command(async)]
-pub fn fs_read_file(state: State<'_, AppState>, workspace_id: String, path: String) -> Result<FileContent, AppError> {
+pub fn fs_read_file(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    path: String,
+) -> Result<FileContent, AppError> {
     fs_ops::read_file(&*state.scope(&workspace_id)?, &path)
 }
 
@@ -99,20 +127,38 @@ pub fn fs_write_file(
     text: String,
     expected_sha256: Option<String>,
 ) -> Result<FileContent, AppError> {
-    fs_ops::write_file(&*state.scope(&workspace_id)?, &path, &text, expected_sha256.as_deref())
+    fs_ops::write_file(
+        &*state.scope(&workspace_id)?,
+        &path,
+        &text,
+        expected_sha256.as_deref(),
+    )
 }
 
 #[tauri::command(async)]
-pub fn fs_create_dir(state: State<'_, AppState>, workspace_id: String, path: String) -> Result<(), AppError> {
+pub fn fs_create_dir(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    path: String,
+) -> Result<(), AppError> {
     fs_ops::create_dir(&*state.scope(&workspace_id)?, &path)
 }
 
 #[tauri::command(async)]
-pub fn fs_rename(state: State<'_, AppState>, workspace_id: String, from: String, to: String) -> Result<(), AppError> {
+pub fn fs_rename(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    from: String,
+    to: String,
+) -> Result<(), AppError> {
     fs_ops::rename(&*state.scope(&workspace_id)?, &from, &to)
 }
 
 #[tauri::command(async)]
-pub fn fs_delete(state: State<'_, AppState>, workspace_id: String, path: String) -> Result<(), AppError> {
+pub fn fs_delete(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    path: String,
+) -> Result<(), AppError> {
     fs_ops::delete_to_trash(&*state.scope(&workspace_id)?, &path)
 }

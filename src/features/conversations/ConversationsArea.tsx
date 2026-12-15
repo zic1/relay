@@ -1,5 +1,5 @@
-import { MessageSquarePlus, Pencil, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { MessageSquarePlus, Pencil, ScrollText, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
 import { useNavigation } from "@/app/navigation";
@@ -84,9 +84,11 @@ function ConversationRow({ c, active, state }: { c: Conversation; active: boolea
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
       >
         <span className="min-w-0 flex-1 truncate">{c.title || "New conversation"}</span>
-        <span className="shrink-0 text-[11px] text-subtle-foreground group-hover:invisible">{relativeTime(c.updatedAt)}</span>
+        <span className="shrink-0 text-[11px] text-subtle-foreground group-focus-within:invisible group-hover:invisible">
+          {relativeTime(c.updatedAt)}
+        </span>
       </button>
-      <div className="absolute right-1 hidden items-center group-hover:flex">
+      <div className="absolute right-1 flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         <button
           type="button"
           aria-label="Rename"
@@ -111,11 +113,71 @@ function ConversationRow({ c, active, state }: { c: Conversation; active: boolea
   );
 }
 
+const MAX_INSTRUCTIONS = 20_000;
+
+/** Standing instructions for one conversation, sent as the model's system prompt. */
+function InstructionsPanel({
+  conversation,
+  onSave,
+  onClose,
+}: {
+  conversation: Conversation;
+  onSave: (text: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(conversation.instructions);
+  const [saving, setSaving] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => area.current?.focus(), []);
+  const changed = text.trim() !== conversation.instructions;
+  const save = async () => {
+    setSaving(true);
+    const result = await onSave(text);
+    setSaving(false);
+    if (result) onClose();
+  };
+  return (
+    <div className="anim-drop shrink-0 border-b bg-panel/40 px-4 py-3">
+      <label htmlFor="conversation-instructions" className="mb-1 block text-xs font-medium">
+        Instructions
+      </label>
+      <p className="mb-2 text-[11px] text-subtle-foreground">
+        Sent to the model with every message in this conversation, as its system prompt. They aren't shown as a message
+        and apply to answers from now on.
+      </p>
+      <textarea
+        id="conversation-instructions"
+        ref={area}
+        value={text}
+        maxLength={MAX_INSTRUCTIONS}
+        rows={4}
+        placeholder="For example: answer briefly, and use TypeScript in examples."
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && changed) void save();
+        }}
+        className="block max-h-60 min-h-20 w-full resize-y rounded-md border bg-raised px-2.5 py-2 text-[13px] leading-relaxed outline-none focus:border-ring"
+      />
+      <div className="mt-2 flex items-center justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button size="sm" variant="primary" disabled={!changed || saving} onClick={() => void save()}>
+          Save
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Conversations({ workspace }: { workspace: Workspace }) {
   const state = useConversations(workspace.id);
   const { providers, models, loaded: providersLoaded } = useProviders();
   const { navigate } = useNavigation();
   const { selected, messages, streaming } = state;
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  useEffect(() => setInstructionsOpen(false), [selected?.id]);
 
   const hasModels = models.some((m) => providers.some((p) => p.enabled && p.id === m.providerId));
   const model = selected?.model ? models.find((m) => sameModel(m, selected.model!)) : undefined;
@@ -165,12 +227,33 @@ function Conversations({ workspace }: { workspace: Workspace }) {
           <>
             <div className="flex h-10 shrink-0 items-center gap-3 border-b px-4">
               <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium">{selected.title || "New conversation"}</h2>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={instructionsOpen}
+                aria-label={selected.instructions ? "Instructions (set)" : "Instructions"}
+                className={cn(selected.instructions && "text-primary")}
+                onClick={() => setInstructionsOpen((o) => !o)}
+              >
+                <ScrollText />
+                Instructions
+              </Button>
               <ModelPicker value={selected.model} onChange={(m) => void state.setModel(selected.id, m)} />
             </div>
+            {instructionsOpen && (
+              <InstructionsPanel
+                key={selected.id}
+                conversation={selected}
+                onSave={(text) => state.setInstructions(selected.id, text)}
+                onClose={() => setInstructionsOpen(false)}
+              />
+            )}
             <MessageList
               messages={messages}
               models={models}
               onRetry={(m) => void state.retry(m.id)}
+              onEdit={(m, text) => state.edit(m.id, text)}
+              onOpenProviders={() => navigate("providers")}
               empty={
                 providersLoaded && !hasModels ? (
                   <EmptyHint title="No models yet">

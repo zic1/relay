@@ -104,7 +104,7 @@ Rules:
 | API keys, tokens | OS credential store (Windows Credential Manager, macOS Keychain, Secret Service) via `keyring` crate | service `relay`, account `provider/<id>`; SQLite stores only a `has_key` flag (ADR-0006) |
 | Providers, models, sessions, messages, action log, settings | SQLite in the app data dir | migrations versioned in Rust |
 | Workspace files | user's disk | accessed only through scoped Rust commands |
-| Conversations | SQLite `conversations`, `messages`, `message_attachments` | attachments keep the exact text that was sent; never API keys |
+| Conversations | SQLite `conversations`, `messages`, `message_attachments` | instructions per conversation; attachments keep the exact text that was sent; answers record how many messages were left out to fit the context window; never API keys |
 | Agent command log | SQLite `command_runs` | agent commands only; redacted command, args and output (max 512 KB per run); never environment variables |
 | Engine state | isolated `OPENCODE_CONFIG_DIR` under app data | never the user's global OpenCode config |
 
@@ -134,7 +134,21 @@ Rules:
   the workspace scope and sent to the conversation's model only (ADR-0007). No telemetry by default.
 - **CSP.** Strict `default-src 'self'`; no remote scripts; IPC only.
 
-## 6. Agent engine integration
+## 6. Chat and agent are separate paths
+
+| | Chat (`src-tauri/src/chat/`) | Agent (`src-tauri/src/agent/`) |
+|---|---|---|
+| Who calls the provider | Rust, directly (`providers::chat`) | the OpenCode engine, with the key Relay passes it |
+| What the model sees | messages, the conversation's instructions, files the user attached | the workspace, through the engine's tools |
+| Tools | none | read files; edits and commands only after approval in Relay |
+| Can change the workspace | no | yes, per approved edit or command |
+| History | SQLite, trimmed to the context window per request (ADR-0009) | the engine's session, mirrored in Relay's action log |
+
+Chat never starts the engine and has no path to the command runner or the file-writing
+commands, so a conversation can't do anything but answer. The two share only the provider
+registry and the credential store.
+
+## 7. Agent engine integration
 
 Rust owns the engine end to end (`src-tauri/src/agent/`, ADR-0008); the WebView sees only
 `AgentService` (`src/core/agent/types.ts`) over typed commands and two events:
@@ -156,7 +170,7 @@ Rust owns the engine end to end (`src-tauri/src/agent/`, ADR-0008); the WebView 
 Models that lack tool calling cannot run agent mode: `canRunAgent(model)` checks capabilities
 and the UI offers chat-only mode instead of failing at runtime.
 
-## 7. Compatibility and integration risks
+## 8. Compatibility and integration risks
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
@@ -171,7 +185,7 @@ and the UI offers chat-only mode instead of failing at runtime.
 | R8 | **WebView differences** (WebView2 / WKWebView / WebKitGTK): fonts, scrolling, Monaco performance on Linux. | Visual/perf inconsistency | Test on all three; avoid bleeding-edge CSS; virtualize big lists. |
 | R9 | **Tauri 2 capability model.** Plugins (shell, fs) are deny-by-default per window. | Accidental over-permission | Do not expose `shell`/`fs` plugins to the WebView at all; custom Rust commands only. |
 
-## 8. Key decisions (summary)
+## 9. Key decisions (summary)
 
 - ADR-0001: Rust supervises the agent engine; WebView never holds secrets.
 - ADR-0002: Relay's model registry + capability flags are authoritative; engines adapt to it.
@@ -181,3 +195,4 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0006: Provider keys live in the OS credential store and are write-only from the WebView; Rust is the only provider HTTP client.
 - ADR-0007: Chat streams through Rust as numbered deltas; attachments are explicit, scoped and stored as sent.
 - ADR-0008: OpenCode v2 runs as a locked-down sidecar per workspace; its commands and edits are approved in Relay.
+- ADR-0009: Chat fits history to the model's context window newest-first, keeps instructions in the system channel, and edits rewrite history from the edited message on. Chat has no tools; doing things in the workspace is Agent mode.

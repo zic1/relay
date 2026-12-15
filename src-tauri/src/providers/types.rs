@@ -82,7 +82,9 @@ impl Preset {
 pub enum ProviderAuth {
     None,
     #[serde(rename_all = "camelCase")]
-    ApiKey { secret_ref: String },
+    ApiKey {
+        secret_ref: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -139,7 +141,12 @@ pub struct ProviderError {
 
 impl ProviderError {
     pub fn new(kind: ProviderErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into(), status: None, retry_after_ms: None }
+        Self {
+            kind,
+            message: message.into(),
+            status: None,
+            retry_after_ms: None,
+        }
     }
 }
 
@@ -147,9 +154,16 @@ impl ProviderError {
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum ProviderStatus {
     #[serde(rename_all = "camelCase")]
-    Ok { checked_at: String, latency_ms: u64, model_count: usize },
+    Ok {
+        checked_at: String,
+        latency_ms: u64,
+        model_count: usize,
+    },
     #[serde(rename_all = "camelCase")]
-    Error { checked_at: String, error: ProviderError },
+    Error {
+        checked_at: String,
+        error: ProviderError,
+    },
 }
 
 /// What a model can do on a given provider. Unknown is `false` / `None` (ADR-0002).

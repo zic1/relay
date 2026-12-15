@@ -22,7 +22,9 @@ impl Scope {
     pub fn new(root: &Path) -> Result<Self, AppError> {
         let root = dunce::canonicalize(root)?;
         if !root.is_dir() {
-            return Err(AppError::InvalidPath("workspace root is not a directory".into()));
+            return Err(AppError::InvalidPath(
+                "workspace root is not a directory".into(),
+            ));
         }
         Ok(Self { root })
     }
@@ -46,7 +48,9 @@ impl Scope {
     pub fn resolve_entry(&self, rel: &str) -> Result<PathBuf, AppError> {
         let mut segments = parse_relative(rel)?;
         let Some(name) = segments.pop() else {
-            return Err(AppError::InvalidPath("the workspace root itself cannot be changed".into()));
+            return Err(AppError::InvalidPath(
+                "the workspace root itself cannot be changed".into(),
+            ));
         };
         let parent = segments.iter().fold(self.root.clone(), |p, s| p.join(s));
         let parent = self.resolve_existing_prefix(&parent, rel)?;
@@ -56,7 +60,10 @@ impl Scope {
     /// Converts an absolute path inside the root to a workspace path (`a/b/c`).
     pub fn to_relative(&self, abs: &Path) -> Option<String> {
         let rel = abs.strip_prefix(&self.root).ok()?;
-        let parts: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        let parts: Vec<String> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
         Some(parts.join("/"))
     }
 
@@ -152,7 +159,15 @@ mod tests {
     #[test]
     fn rejects_traversal_and_absolute_paths() {
         let (_ws, _o, scope) = setup();
-        for bad in ["..", "../x", "src/../../x", "/etc/passwd", "src//main.rs", "./src", "src\\..\\..\\x"] {
+        for bad in [
+            "..",
+            "../x",
+            "src/../../x",
+            "/etc/passwd",
+            "src//main.rs",
+            "./src",
+            "src\\..\\..\\x",
+        ] {
             assert!(scope.resolve(bad).is_err(), "accepted {bad}");
         }
     }
@@ -193,8 +208,14 @@ mod tests {
             eprintln!("symlinks unavailable; skipping");
             return;
         }
-        assert!(matches!(scope.resolve("escape/secret.txt"), Err(AppError::OutOfScope(_))));
-        assert!(matches!(scope.resolve("escape"), Err(AppError::OutOfScope(_))));
+        assert!(matches!(
+            scope.resolve("escape/secret.txt"),
+            Err(AppError::OutOfScope(_))
+        ));
+        assert!(matches!(
+            scope.resolve("escape"),
+            Err(AppError::OutOfScope(_))
+        ));
         // The link itself can still be removed or renamed as an entry.
         assert!(scope.resolve_entry("escape").is_ok());
     }

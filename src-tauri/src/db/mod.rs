@@ -137,6 +137,11 @@ const MIGRATIONS: &[&str] = &[
         at           TEXT NOT NULL
     );
     CREATE INDEX agent_actions_by_session ON agent_actions (session_id, at);",
+    // 7: chat instructions per conversation (sent as the system prompt, never shown as a
+    // message), and how many earlier messages an answer's request left out to fit the
+    // model's context window.
+    "ALTER TABLE conversations ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+    ALTER TABLE messages ADD COLUMN context_omitted INTEGER;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {
@@ -156,7 +161,8 @@ pub fn open_in_memory() -> Result<Connection, AppError> {
 }
 
 fn migrate(conn: &mut Connection) -> Result<(), AppError> {
-    let current: usize = conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
+    let current: usize =
+        conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
     if current > MIGRATIONS.len() {
         return Err(AppError::Database(format!(
             "database schema version {current} is newer than this build of Relay supports"

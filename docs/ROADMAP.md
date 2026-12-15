@@ -64,18 +64,35 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
   (rejects anything still waiting), action log of every request, decision and command.
 - Relay Office shows live sessions on office agents; the rest stay simulated and labelled.
 - Tested on Windows against a scripted model (commands, edits, reject, stop, denied shell).
-- Later: per-turn change sets in the M6 review, engine builds for macOS/Linux, model
+- Later: per-turn change sets in the M7 review, engine builds for macOS/Linux, model
   capability checks against the engine's own catalogue.
 
-## M6 — Change review
+## M6 — Real AI conversations (done)
+- Context budgeting: each request keeps the newest messages that fit the model's context window
+  (minus room for the answer, a safety margin and the instructions); older ones are left out
+  and the answer says how many. A message too long on its own is refused before sending.
+  Unknown windows send everything (ADR-0009).
+- Per-conversation instructions, sent through each protocol's system channel (or, for models
+  without a system prompt, marked at the start of the first message); never shown as messages.
+- Edit and resend an earlier message (later messages are removed, after a confirm), regenerate
+  the last answer, retry a failed one; duplicate sends are refused while an answer runs.
+- Reliability: a stream that ends without its end marker is an error that keeps the text; text
+  is saved every 2 s while streaming, so a crash keeps what arrived; malformed chunks end the
+  answer with what arrived.
+- UI: syntax-highlighted code blocks (dependency-free), copy per message, hints for auth,
+  rate-limit, network and server errors, keyboard-reachable rename and delete.
+- Verified end to end against a real OpenAI-compatible provider (send, instructions, edit,
+  regenerate, model switch, stop) through Relay's own backend; tests cover the rest with fakes.
+
+## M7 — Change review
 - Git status/diff via `git2` (fallback to CLI); per-file and per-hunk accept/reject.
 - Unified and side-by-side diff views; agent change sets grouped per turn.
 
-## M7 — Interactive terminal and editing
+## M8 — Interactive terminal and editing
 - Interactive PTY terminal (portable-pty + xterm.js) for programs that need input; reuses the
   M2 policy and audit log.
 - Editable files (CodeMirror 6 or Monaco — decide in an ADR on bundle size and Linux perf).
 
-## M8 — Settings, usage and polish
+## M9 — Settings, usage and polish
 - Appearance, permission rules editor, storage management, token/usage stats per provider.
 - Accessibility pass, keyboard map, onboarding, installers + signing, auto-update.

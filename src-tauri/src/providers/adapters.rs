@@ -7,7 +7,10 @@ use serde_json::{json, Value};
 
 use super::builtin::builtin;
 use super::http::{json_body, Http, HttpRequest, Method};
-use super::types::{CapabilitySource, DiscoveredModel, ModelCapabilities, Pricing, Protocol, ProviderError, ProviderErrorKind};
+use super::types::{
+    CapabilitySource, DiscoveredModel, ModelCapabilities, Pricing, Protocol, ProviderError,
+    ProviderErrorKind,
+};
 use super::url::{encode_query, join, may_send_key};
 
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -38,15 +41,26 @@ impl Target<'_> {
             Protocol::Ollama => &["/api", "/v1"],
             Protocol::OpenaiCompatible => &[],
         };
-        suffixes.iter().find_map(|s| base.strip_suffix(s)).unwrap_or(base)
+        suffixes
+            .iter()
+            .find_map(|s| base.strip_suffix(s))
+            .unwrap_or(base)
     }
 }
 
 /// Builds a request with the provider's auth headers, enforcing the key transport rule:
 /// keys only go over HTTPS or to this computer, and only in headers.
-pub fn build_request(t: &Target, method: Method, url: String, body: Option<Value>) -> Result<HttpRequest, ProviderError> {
+pub fn build_request(
+    t: &Target,
+    method: Method,
+    url: String,
+    body: Option<Value>,
+) -> Result<HttpRequest, ProviderError> {
     if t.key.is_none() && t.key_required() {
-        return Err(ProviderError::new(ProviderErrorKind::Auth, "No API key is saved for this provider."));
+        return Err(ProviderError::new(
+            ProviderErrorKind::Auth,
+            "No API key is saved for this provider.",
+        ));
     }
     if t.key.is_some() && !may_send_key(t.base_url) {
         return Err(ProviderError::new(
@@ -54,7 +68,11 @@ pub fn build_request(t: &Target, method: Method, url: String, body: Option<Value
             "Relay only sends API keys over HTTPS, or over HTTP to this computer. Use an https:// base URL.",
         ));
     }
-    let mut headers: Vec<(String, String)> = t.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut headers: Vec<(String, String)> = t
+        .headers
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     match t.protocol {
         Protocol::Anthropic => {
             headers.push(("anthropic-version".into(), ANTHROPIC_VERSION.into()));
@@ -74,10 +92,21 @@ pub fn build_request(t: &Target, method: Method, url: String, body: Option<Value
             }
         }
     }
-    Ok(HttpRequest { method, url, headers, body: body.map(|b| b.to_string()) })
+    Ok(HttpRequest {
+        method,
+        url,
+        headers,
+        body: body.map(|b| b.to_string()),
+    })
 }
 
-fn send(http: &dyn Http, t: &Target, method: Method, url: String, body: Option<Value>) -> Result<Value, ProviderError> {
+fn send(
+    http: &dyn Http,
+    t: &Target,
+    method: Method,
+    url: String,
+    body: Option<Value>,
+) -> Result<Value, ProviderError> {
     let request = build_request(t, method, url, body)?;
     let response = http.send(&request)?;
     json_body(&response, t.key)
@@ -92,10 +121,20 @@ fn unexpected(what: &str) -> ProviderError {
 
 /// Lists the provider's models. With `detailed`, Ollama is also asked about each model's
 /// capabilities (one request per model); without it, this is a cheap connection test.
-pub fn list_models(http: &dyn Http, t: &Target, detailed: bool) -> Result<Vec<DiscoveredModel>, ProviderError> {
+pub fn list_models(
+    http: &dyn Http,
+    t: &Target,
+    detailed: bool,
+) -> Result<Vec<DiscoveredModel>, ProviderError> {
     let mut models = match t.protocol {
         Protocol::Anthropic => list_anthropic(http, t)?,
-        Protocol::OpenaiCompatible => parse_openai(&send(http, t, Method::Get, join(t.base_url, "models"), None)?)?,
+        Protocol::OpenaiCompatible => parse_openai(&send(
+            http,
+            t,
+            Method::Get,
+            join(t.base_url, "models"),
+            None,
+        )?)?,
         Protocol::Gemini => list_gemini(http, t)?,
         Protocol::Ollama => list_ollama(http, t, detailed)?,
     };
@@ -130,8 +169,13 @@ fn supported(v: &Value, path: &str) -> bool {
 }
 
 /// Returns the page's models and the cursor for the next page, if any.
-pub fn parse_anthropic_page(page: &Value) -> Result<(Vec<DiscoveredModel>, Option<String>), ProviderError> {
-    let data = page.get("data").and_then(Value::as_array).ok_or_else(|| unexpected("a \"data\" list"))?;
+pub fn parse_anthropic_page(
+    page: &Value,
+) -> Result<(Vec<DiscoveredModel>, Option<String>), ProviderError> {
+    let data = page
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| unexpected("a \"data\" list"))?;
     let models = data
         .iter()
         .filter_map(|m| {
@@ -147,22 +191,40 @@ pub fn parse_anthropic_page(page: &Value) -> Result<(Vec<DiscoveredModel>, Optio
             let capabilities = ModelCapabilities {
                 vision: caps.is_some_and(|c| supported(c, "/image_input/supported")),
                 reasoning: caps.is_some_and(|c| supported(c, "/thinking/supported")),
-                structured_output: caps.is_some_and(|c| supported(c, "/structured_outputs/supported")),
+                structured_output: caps
+                    .is_some_and(|c| supported(c, "/structured_outputs/supported")),
                 context_window: m.get("max_input_tokens").and_then(Value::as_u64),
                 max_output_tokens: m.get("max_tokens").and_then(Value::as_u64),
                 ..base
             };
             Some(DiscoveredModel {
-                display_name: m.get("display_name").and_then(Value::as_str).unwrap_or(&id).to_string(),
+                display_name: m
+                    .get("display_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&id)
+                    .to_string(),
                 model_id: id,
                 capabilities,
-                source: if caps.is_some() { CapabilitySource::Discovered } else { CapabilitySource::Builtin },
+                source: if caps.is_some() {
+                    CapabilitySource::Discovered
+                } else {
+                    CapabilitySource::Builtin
+                },
                 pricing: None,
             })
         })
         .collect();
-    let has_more = page.get("has_more").and_then(Value::as_bool).unwrap_or(false);
-    let next = if has_more { page.get("last_id").and_then(Value::as_str).map(str::to_string) } else { None };
+    let has_more = page
+        .get("has_more")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let next = if has_more {
+        page.get("last_id")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    } else {
+        None
+    };
     Ok((models, next))
 }
 
@@ -174,17 +236,23 @@ fn per_m_tok(v: Option<&Value>) -> Option<f64> {
         Value::Number(n) => n.as_f64()?,
         _ => return None,
     };
-    (per_token.is_finite() && per_token >= 0.0).then(|| (per_token * 1_000_000.0 * 1e6).round() / 1e6)
+    (per_token.is_finite() && per_token >= 0.0)
+        .then(|| (per_token * 1_000_000.0 * 1e6).round() / 1e6)
 }
 
 pub fn parse_openai(body: &Value) -> Result<Vec<DiscoveredModel>, ProviderError> {
-    let data = body.get("data").and_then(Value::as_array).ok_or_else(|| unexpected("a \"data\" list"))?;
+    let data = body
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| unexpected("a \"data\" list"))?;
     Ok(data
         .iter()
         .filter_map(|m| {
             let id = m.get("id")?.as_str()?.to_string();
             let context = m.get("context_length").and_then(Value::as_u64);
-            let max_out = m.pointer("/top_provider/max_completion_tokens").and_then(Value::as_u64);
+            let max_out = m
+                .pointer("/top_provider/max_completion_tokens")
+                .and_then(Value::as_u64);
             // OpenRouter-style metadata, when the endpoint provides it.
             let params: Option<Vec<&str>> = m
                 .get("supported_parameters")
@@ -217,16 +285,35 @@ pub fn parse_openai(body: &Value) -> Result<Vec<DiscoveredModel>, ProviderError>
                 };
                 (caps, CapabilitySource::Builtin)
             } else {
-                let caps = ModelCapabilities { context_window: context, max_output_tokens: max_out, ..Default::default() };
-                let source = if context.is_some() { CapabilitySource::Discovered } else { CapabilitySource::Unknown };
+                let caps = ModelCapabilities {
+                    context_window: context,
+                    max_output_tokens: max_out,
+                    ..Default::default()
+                };
+                let source = if context.is_some() {
+                    CapabilitySource::Discovered
+                } else {
+                    CapabilitySource::Unknown
+                };
                 (caps, source)
             };
-            let pricing = match (per_m_tok(m.pointer("/pricing/prompt")), per_m_tok(m.pointer("/pricing/completion"))) {
-                (Some(input), Some(output)) => Some(Pricing { input_per_m_tok: input, output_per_m_tok: output }),
+            let pricing = match (
+                per_m_tok(m.pointer("/pricing/prompt")),
+                per_m_tok(m.pointer("/pricing/completion")),
+            ) {
+                (Some(input), Some(output)) => Some(Pricing {
+                    input_per_m_tok: input,
+                    output_per_m_tok: output,
+                }),
                 _ => None,
             };
             Some(DiscoveredModel {
-                display_name: m.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(&id).to_string(),
+                display_name: m
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&id)
+                    .to_string(),
                 model_id: id,
                 capabilities,
                 source,
@@ -257,11 +344,15 @@ fn list_gemini(http: &dyn Http, t: &Target) -> Result<Vec<DiscoveredModel>, Prov
     Ok(out)
 }
 
-pub fn parse_gemini_page(page: &Value) -> Result<(Vec<DiscoveredModel>, Option<String>), ProviderError> {
+pub fn parse_gemini_page(
+    page: &Value,
+) -> Result<(Vec<DiscoveredModel>, Option<String>), ProviderError> {
     // An empty account legitimately returns `{}`.
     let empty = Vec::new();
     let data = match page.get("models") {
-        Some(v) => v.as_array().ok_or_else(|| unexpected("a \"models\" list"))?,
+        Some(v) => v
+            .as_array()
+            .ok_or_else(|| unexpected("a \"models\" list"))?,
         None if page.is_object() => &empty,
         None => return Err(unexpected("a \"models\" list")),
     };
@@ -281,13 +372,18 @@ pub fn parse_gemini_page(page: &Value) -> Result<(Vec<DiscoveredModel>, Option<S
             let base = builtin(Protocol::Gemini, &id).unwrap_or_default();
             let capabilities = ModelCapabilities {
                 streaming: true,
-                reasoning: base.reasoning || m.get("thinking").and_then(Value::as_bool).unwrap_or(false),
+                reasoning: base.reasoning
+                    || m.get("thinking").and_then(Value::as_bool).unwrap_or(false),
                 context_window: m.get("inputTokenLimit").and_then(Value::as_u64),
                 max_output_tokens: m.get("outputTokenLimit").and_then(Value::as_u64),
                 ..base
             };
             Some(DiscoveredModel {
-                display_name: m.get("displayName").and_then(Value::as_str).unwrap_or(&id).to_string(),
+                display_name: m
+                    .get("displayName")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&id)
+                    .to_string(),
                 model_id: id,
                 capabilities,
                 source: CapabilitySource::Discovered,
@@ -295,13 +391,21 @@ pub fn parse_gemini_page(page: &Value) -> Result<(Vec<DiscoveredModel>, Option<S
             })
         })
         .collect();
-    let next = page.get("nextPageToken").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let next = page
+        .get("nextPageToken")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     Ok((models, next))
 }
 
 // ── Ollama ───────────────────────────────────────────────────────────────────
 
-fn list_ollama(http: &dyn Http, t: &Target, detailed: bool) -> Result<Vec<DiscoveredModel>, ProviderError> {
+fn list_ollama(
+    http: &dyn Http,
+    t: &Target,
+    detailed: bool,
+) -> Result<Vec<DiscoveredModel>, ProviderError> {
     let tags = send(http, t, Method::Get, join(t.root(), "api/tags"), None)?;
     let names = parse_ollama_tags(&tags)?;
     Ok(names
@@ -309,7 +413,14 @@ fn list_ollama(http: &dyn Http, t: &Target, detailed: bool) -> Result<Vec<Discov
         .enumerate()
         .map(|(i, name)| {
             let show = if detailed && i < MAX_OLLAMA_DETAILS {
-                send(http, t, Method::Post, join(t.root(), "api/show"), Some(json!({ "model": name }))).ok()
+                send(
+                    http,
+                    t,
+                    Method::Post,
+                    join(t.root(), "api/show"),
+                    Some(json!({ "model": name })),
+                )
+                .ok()
             } else {
                 None
             };
@@ -334,21 +445,38 @@ fn list_ollama(http: &dyn Http, t: &Target, detailed: bool) -> Result<Vec<Discov
 }
 
 pub fn parse_ollama_tags(body: &Value) -> Result<Vec<String>, ProviderError> {
-    let models = body.get("models").and_then(Value::as_array).ok_or_else(|| unexpected("a \"models\" list"))?;
+    let models = body
+        .get("models")
+        .and_then(Value::as_array)
+        .ok_or_else(|| unexpected("a \"models\" list"))?;
     Ok(models
         .iter()
-        .filter_map(|m| m.get("model").or_else(|| m.get("name")).and_then(Value::as_str).map(str::to_string))
+        .filter_map(|m| {
+            m.get("model")
+                .or_else(|| m.get("name"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
         .collect())
 }
 
 /// Reads `capabilities` (e.g. `["completion","tools","vision","thinking"]`) and the context
 /// length from `model_info`. Returns `None` for an older Ollama that doesn't report capabilities.
 pub fn parse_ollama_show(body: &Value) -> Option<ModelCapabilities> {
-    let caps: Vec<&str> = body.get("capabilities")?.as_array()?.iter().filter_map(Value::as_str).collect();
+    let caps: Vec<&str> = body
+        .get("capabilities")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     let context = body
         .get("model_info")
         .and_then(Value::as_object)
-        .and_then(|info| info.iter().find(|(k, _)| k.ends_with(".context_length")).and_then(|(_, v)| v.as_u64()));
+        .and_then(|info| {
+            info.iter()
+                .find(|(k, _)| k.ends_with(".context_length"))
+                .and_then(|(_, v)| v.as_u64())
+        });
     let completion = caps.contains(&"completion");
     Some(ModelCapabilities {
         streaming: completion,
@@ -378,7 +506,10 @@ mod tests {
 
     impl FakeHttp {
         fn new(routes: Vec<(&'static str, u16, String)>) -> Self {
-            Self { routes, seen: Mutex::new(Vec::new()) }
+            Self {
+                routes,
+                seen: Mutex::new(Vec::new()),
+            }
         }
         fn seen(&self) -> Vec<HttpRequest> {
             self.seen.lock().unwrap().clone()
@@ -393,16 +524,33 @@ mod tests {
                 .iter()
                 .find(|(path, _, _)| request.url.contains(path))
                 .unwrap_or_else(|| panic!("unexpected request to {}", request.url));
-            Ok(HttpResponse { status: *status, retry_after: None, body: body.clone() })
+            Ok(HttpResponse {
+                status: *status,
+                retry_after: None,
+                body: body.clone(),
+            })
         }
     }
 
-    fn target<'a>(protocol: Protocol, base: &'a str, key: Option<&'a str>, headers: &'a BTreeMap<String, String>) -> Target<'a> {
-        Target { protocol, base_url: base, headers, key }
+    fn target<'a>(
+        protocol: Protocol,
+        base: &'a str,
+        key: Option<&'a str>,
+        headers: &'a BTreeMap<String, String>,
+    ) -> Target<'a> {
+        Target {
+            protocol,
+            base_url: base,
+            headers,
+            key,
+        }
     }
 
     fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
-        req.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        req.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 
     const KEY: &str = "test-key-0123456789";
@@ -427,22 +575,48 @@ mod tests {
             ("/v1/models", 200, page1.to_string()),
         ]);
         let headers = BTreeMap::new();
-        let models = list_models(&http, &target(Protocol::Anthropic, "https://api.anthropic.com/v1", Some(KEY), &headers), true).unwrap();
+        let models = list_models(
+            &http,
+            &target(
+                Protocol::Anthropic,
+                "https://api.anthropic.com/v1",
+                Some(KEY),
+                &headers,
+            ),
+            true,
+        )
+        .unwrap();
         assert_eq!(models.len(), 2);
-        let opus = models.iter().find(|m| m.model_id == "claude-opus-5-5").unwrap();
+        let opus = models
+            .iter()
+            .find(|m| m.model_id == "claude-opus-5-5")
+            .unwrap();
         assert_eq!(opus.display_name, "Claude Opus 5.5");
         assert_eq!(opus.source, CapabilitySource::Discovered);
-        assert!(opus.capabilities.tool_calling && opus.capabilities.vision && opus.capabilities.reasoning);
+        assert!(
+            opus.capabilities.tool_calling
+                && opus.capabilities.vision
+                && opus.capabilities.reasoning
+        );
         assert_eq!(opus.capabilities.context_window, Some(1_000_000));
         assert_eq!(opus.capabilities.max_output_tokens, Some(128_000));
-        let haiku = models.iter().find(|m| m.model_id == "claude-haiku-4-5").unwrap();
+        let haiku = models
+            .iter()
+            .find(|m| m.model_id == "claude-haiku-4-5")
+            .unwrap();
         assert_eq!(haiku.source, CapabilitySource::Builtin);
         assert!(haiku.capabilities.tool_calling && !haiku.capabilities.vision);
 
         let seen = http.seen();
-        assert_eq!(seen[0].url, "https://api.anthropic.com/v1/models?limit=1000");
+        assert_eq!(
+            seen[0].url,
+            "https://api.anthropic.com/v1/models?limit=1000"
+        );
         assert_eq!(header(&seen[0], "x-api-key"), Some(KEY));
-        assert_eq!(header(&seen[0], "anthropic-version"), Some(ANTHROPIC_VERSION));
+        assert_eq!(
+            header(&seen[0], "anthropic-version"),
+            Some(ANTHROPIC_VERSION)
+        );
         assert!(seen.iter().all(|r| !r.url.contains(KEY)));
     }
 
@@ -454,7 +628,17 @@ mod tests {
         ]});
         let http = FakeHttp::new(vec![("/models", 200, body.to_string())]);
         let headers = BTreeMap::from([("X-Title".to_string(), "Relay".to_string())]);
-        let models = list_models(&http, &target(Protocol::OpenaiCompatible, "https://api.openai.com/v1", Some(KEY), &headers), true).unwrap();
+        let models = list_models(
+            &http,
+            &target(
+                Protocol::OpenaiCompatible,
+                "https://api.openai.com/v1",
+                Some(KEY),
+                &headers,
+            ),
+            true,
+        )
+        .unwrap();
         assert_eq!(models[0].model_id, "gpt-4o");
         assert_eq!(models[0].source, CapabilitySource::Builtin);
         assert!(models[0].capabilities.tool_calling);
@@ -462,7 +646,10 @@ mod tests {
         assert!(!models[1].capabilities.tool_calling);
         let req = &http.seen()[0];
         assert_eq!(req.url, "https://api.openai.com/v1/models");
-        assert_eq!(header(req, "authorization"), Some(format!("Bearer {KEY}").as_str()));
+        assert_eq!(
+            header(req, "authorization"),
+            Some(format!("Bearer {KEY}").as_str())
+        );
         assert_eq!(header(req, "x-title"), Some("Relay"));
     }
 
@@ -481,9 +668,21 @@ mod tests {
         assert_eq!(m.display_name, "Anthropic: Claude Sonnet 5.5");
         assert_eq!(m.source, CapabilitySource::Discovered);
         let c = m.capabilities;
-        assert!(c.tool_calling && c.vision && c.reasoning && c.structured_output && !c.parallel_tool_calls);
+        assert!(
+            c.tool_calling
+                && c.vision
+                && c.reasoning
+                && c.structured_output
+                && !c.parallel_tool_calls
+        );
         assert_eq!(c.context_window, Some(1_000_000));
-        assert_eq!(m.pricing, Some(Pricing { input_per_m_tok: 2.0, output_per_m_tok: 10.0 }));
+        assert_eq!(
+            m.pricing,
+            Some(Pricing {
+                input_per_m_tok: 2.0,
+                output_per_m_tok: 10.0
+            })
+        );
     }
 
     #[test]
@@ -496,9 +695,22 @@ mod tests {
         let page2 = json!({ "models": [
             { "name": "models/gemma-3-27b-it", "displayName": "Gemma 3 27B", "supportedGenerationMethods": ["generateContent"] },
         ]});
-        let http = FakeHttp::new(vec![("pageToken=tok%2F2", 200, page2.to_string()), ("/v1beta/models", 200, page1.to_string())]);
+        let http = FakeHttp::new(vec![
+            ("pageToken=tok%2F2", 200, page2.to_string()),
+            ("/v1beta/models", 200, page1.to_string()),
+        ]);
         let headers = BTreeMap::new();
-        let models = list_models(&http, &target(Protocol::Gemini, "https://generativelanguage.googleapis.com", Some(KEY), &headers), true).unwrap();
+        let models = list_models(
+            &http,
+            &target(
+                Protocol::Gemini,
+                "https://generativelanguage.googleapis.com",
+                Some(KEY),
+                &headers,
+            ),
+            true,
+        )
+        .unwrap();
         let ids: Vec<&str> = models.iter().map(|m| m.model_id.as_str()).collect();
         assert_eq!(ids, ["gemini-2.5-pro", "gemma-3-27b-it"]);
         let pro = &models[0];
@@ -514,7 +726,10 @@ mod tests {
     fn ollama_reads_show_capabilities_only_when_detailed() {
         let tags = json!({ "models": [{ "name": "llama3.1:8b", "model": "llama3.1:8b" }, { "name": "llava:7b", "model": "llava:7b" }] });
         let show = json!({ "capabilities": ["completion", "tools"], "model_info": { "llama.context_length": 131072 } });
-        let http = FakeHttp::new(vec![("/api/tags", 200, tags.to_string()), ("/api/show", 200, show.to_string())]);
+        let http = FakeHttp::new(vec![
+            ("/api/tags", 200, tags.to_string()),
+            ("/api/show", 200, show.to_string()),
+        ]);
         let headers = BTreeMap::new();
         let t = target(Protocol::Ollama, "http://localhost:11434", None, &headers);
 
@@ -527,7 +742,11 @@ mod tests {
         assert_eq!(full[0].source, CapabilitySource::Discovered);
         assert!(full[0].capabilities.tool_calling && full[0].capabilities.streaming);
         assert_eq!(full[0].capabilities.context_window, Some(131_072));
-        let posts: Vec<_> = http.seen().into_iter().filter(|r| r.method == Method::Post).collect();
+        let posts: Vec<_> = http
+            .seen()
+            .into_iter()
+            .filter(|r| r.method == Method::Post)
+            .collect();
         assert_eq!(posts.len(), 2);
         assert_eq!(posts[0].body.as_deref(), Some(r#"{"model":"llama3.1:8b"}"#));
         assert!(header(&posts[0], "authorization").is_none());
@@ -537,19 +756,49 @@ mod tests {
     fn refuses_to_send_a_key_over_plain_http_to_another_host() {
         let http = FakeHttp::new(vec![]);
         let headers = BTreeMap::new();
-        let err = list_models(&http, &target(Protocol::OpenaiCompatible, "http://example.com/v1", Some(KEY), &headers), false).unwrap_err();
+        let err = list_models(
+            &http,
+            &target(
+                Protocol::OpenaiCompatible,
+                "http://example.com/v1",
+                Some(KEY),
+                &headers,
+            ),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, ProviderErrorKind::InvalidRequest);
         assert!(http.seen().is_empty());
         // Without a key the same endpoint may be reached (a keyless LAN server).
         let http = FakeHttp::new(vec![("/models", 200, json!({"data": []}).to_string())]);
-        assert!(list_models(&http, &target(Protocol::OpenaiCompatible, "http://example.com/v1", None, &headers), false).is_ok());
+        assert!(list_models(
+            &http,
+            &target(
+                Protocol::OpenaiCompatible,
+                "http://example.com/v1",
+                None,
+                &headers
+            ),
+            false
+        )
+        .is_ok());
     }
 
     #[test]
     fn missing_key_fails_before_any_request_where_one_is_required() {
         let http = FakeHttp::new(vec![]);
         let headers = BTreeMap::new();
-        let err = list_models(&http, &target(Protocol::Anthropic, "https://api.anthropic.com", None, &headers), false).unwrap_err();
+        let err = list_models(
+            &http,
+            &target(
+                Protocol::Anthropic,
+                "https://api.anthropic.com",
+                None,
+                &headers,
+            ),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, ProviderErrorKind::Auth);
         assert!(http.seen().is_empty());
     }
@@ -559,7 +808,17 @@ mod tests {
         let body = json!({ "error": { "message": format!("Incorrect API key provided: {KEY}"), "type": "invalid_request_error" } });
         let http = FakeHttp::new(vec![("/models", 401, body.to_string())]);
         let headers = BTreeMap::new();
-        let err = list_models(&http, &target(Protocol::OpenaiCompatible, "https://api.openai.com/v1", Some(KEY), &headers), false).unwrap_err();
+        let err = list_models(
+            &http,
+            &target(
+                Protocol::OpenaiCompatible,
+                "https://api.openai.com/v1",
+                Some(KEY),
+                &headers,
+            ),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, ProviderErrorKind::Auth);
         assert_eq!(err.status, Some(401));
         assert!(!err.message.contains(KEY), "{}", err.message);
@@ -569,7 +828,17 @@ mod tests {
     fn wrong_shape_is_unsupported() {
         let http = FakeHttp::new(vec![("/models", 200, json!({ "ok": true }).to_string())]);
         let headers = BTreeMap::new();
-        let err = list_models(&http, &target(Protocol::OpenaiCompatible, "https://x.test/v1", None, &headers), false).unwrap_err();
+        let err = list_models(
+            &http,
+            &target(
+                Protocol::OpenaiCompatible,
+                "https://x.test/v1",
+                None,
+                &headers,
+            ),
+            false,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, ProviderErrorKind::Unsupported);
     }
 }

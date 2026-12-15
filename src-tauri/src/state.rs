@@ -18,7 +18,10 @@ pub struct OpenWorkspace {
 
 impl OpenWorkspace {
     pub fn new(scope: Arc<Scope>, watcher: WorkspaceWatcher) -> Self {
-        Self { scope, _watcher: watcher }
+        Self {
+            scope,
+            _watcher: watcher,
+        }
     }
 }
 
@@ -44,15 +47,28 @@ impl AppState {
         chat: Arc<ChatService>,
         agent: Arc<AgentService>,
     ) -> Self {
-        Self { db, commands, providers, chat, agent, open: Mutex::new(HashMap::new()) }
+        Self {
+            db,
+            commands,
+            providers,
+            chat,
+            agent,
+            open: Mutex::new(HashMap::new()),
+        }
     }
 
     pub fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {
-        self.db.lock().map_err(|_| AppError::Internal("database lock poisoned".into()))
+        self.db
+            .lock()
+            .map_err(|_| AppError::Internal("database lock poisoned".into()))
     }
 
-    pub fn open_workspaces(&self) -> Result<MutexGuard<'_, HashMap<String, OpenWorkspace>>, AppError> {
-        self.open.lock().map_err(|_| AppError::Internal("workspace lock poisoned".into()))
+    pub fn open_workspaces(
+        &self,
+    ) -> Result<MutexGuard<'_, HashMap<String, OpenWorkspace>>, AppError> {
+        self.open
+            .lock()
+            .map_err(|_| AppError::Internal("workspace lock poisoned".into()))
     }
 
     pub fn scope(&self, workspace_id: &str) -> Result<Arc<Scope>, AppError> {

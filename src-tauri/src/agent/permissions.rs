@@ -16,7 +16,12 @@ pub enum Verdict {
 
 fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -26,7 +31,10 @@ pub fn workspace_path(scope: &Scope, path: &str) -> Option<String> {
     let normalized = path.replace('\\', "/");
     let rel = if std::path::Path::new(path).is_absolute() || normalized.starts_with('/') {
         let root = scope.root().to_string_lossy().replace('\\', "/");
-        let root = root.trim_start_matches("//?/").trim_end_matches('/').to_string();
+        let root = root
+            .trim_start_matches("//?/")
+            .trim_end_matches('/')
+            .to_string();
         let lower = normalized.to_lowercase();
         let prefix = format!("{}/", root.to_lowercase());
         if !lower.starts_with(&prefix) {
@@ -42,9 +50,20 @@ pub fn workspace_path(scope: &Scope, path: &str) -> Option<String> {
 }
 
 pub fn classify(data: &Value, scope: &Scope) -> Verdict {
-    let id = data.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-    let session_id = data.get("sessionID").and_then(Value::as_str).unwrap_or_default().to_string();
-    let action = data.get("action").and_then(Value::as_str).unwrap_or_default();
+    let id = data
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let session_id = data
+        .get("sessionID")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let action = data
+        .get("action")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let resources = strings(data.get("resources"));
 
     match action {
@@ -145,13 +164,24 @@ mod tests {
     fn edits_outside_or_in_git_are_rejected() {
         let (_d, scope) = scope();
         for path in ["../escape.txt", ".git/config", "C:/Windows/win.ini"] {
-            let data = json!({ "id": "p", "sessionID": "s", "action": "edit", "resources": [path] });
-            assert!(matches!(classify(&data, &scope), Verdict::Reject { .. }), "{path}");
+            let data =
+                json!({ "id": "p", "sessionID": "s", "action": "edit", "resources": [path] });
+            assert!(
+                matches!(classify(&data, &scope), Verdict::Reject { .. }),
+                "{path}"
+            );
         }
-        let abs = scope.root().join("src").join("b.rs").to_string_lossy().to_string();
+        let abs = scope
+            .root()
+            .join("src")
+            .join("b.rs")
+            .to_string_lossy()
+            .to_string();
         let data = json!({ "id": "p", "sessionID": "s", "action": "edit", "resources": [abs] });
         match classify(&data, &scope) {
-            Verdict::Ask(PermissionRequest::Edit { files, .. }) => assert_eq!(files[0].path, "src/b.rs"),
+            Verdict::Ask(PermissionRequest::Edit { files, .. }) => {
+                assert_eq!(files[0].path, "src/b.rs")
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -160,10 +190,17 @@ mod tests {
     fn other_actions() {
         let (_d, scope) = scope();
         let web = json!({ "id": "p", "sessionID": "s", "action": "webfetch", "resources": ["https://x.test"] });
-        assert!(matches!(classify(&web, &scope), Verdict::Ask(PermissionRequest::Web { .. })));
-        let shell = json!({ "id": "p", "sessionID": "s", "action": "shell", "resources": ["rm -rf /"] });
+        assert!(matches!(
+            classify(&web, &scope),
+            Verdict::Ask(PermissionRequest::Web { .. })
+        ));
+        let shell =
+            json!({ "id": "p", "sessionID": "s", "action": "shell", "resources": ["rm -rf /"] });
         assert!(matches!(classify(&shell, &scope), Verdict::Reject { .. }));
         let odd = json!({ "id": "p", "sessionID": "s", "action": "opencode_worktree_create", "resources": ["x"] });
-        assert!(matches!(classify(&odd, &scope), Verdict::Ask(PermissionRequest::Other { .. })));
+        assert!(matches!(
+            classify(&odd, &scope),
+            Verdict::Ask(PermissionRequest::Other { .. })
+        ));
     }
 }

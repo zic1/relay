@@ -42,5 +42,6 @@ must be stoppable. The WebView can reload (or switch conversations) while an ans
 ## Consequences
 - No new dependencies. Conversations work with every provider M3 can connect to.
 - Attached file contents live in the app database. Deleting a conversation deletes them.
-- Very long conversations are sent whole; a provider's context-limit error is shown as is.
-  Trimming and summarizing history, a repo map, tools and images are later work.
+- Very long conversations were sent whole in M4. M6 trims them to the model's context window
+  and adds instructions and editing (ADR-0009). Summarizing history, a repo map, tools and
+  images are later work.

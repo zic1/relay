@@ -184,6 +184,16 @@ export function useConversations(workspaceId: WorkspaceId) {
     [run],
   );
 
+  const setInstructions = useCallback(
+    (id: ConversationId, instructions: string) =>
+      run(async () => {
+        const c = await ipc.conversations.setInstructions(id, instructions);
+        setConversations((list) => list.map((x) => (x.id === id ? c : x)));
+        return c;
+      }),
+    [run],
+  );
+
   const remove = useCallback(
     (id: ConversationId) =>
       run(async () => {
@@ -207,6 +217,22 @@ export function useConversations(workspaceId: WorkspaceId) {
       setConversations((list) => upsert(list, result.conversation));
       if (selectedRef.current === id) {
         setMessages((list) => [...list, result.user, reconcile(result.assistant)]);
+      }
+      return true;
+    },
+    [run, reconcile],
+  );
+
+  /** Resolves true when the edit was accepted. Messages after the edited one are dropped. */
+  const edit = useCallback(
+    async (messageId: MessageId, text: string) => {
+      const id = selectedRef.current;
+      if (!id) return false;
+      const result = await run(() => ipc.conversations.edit(messageId, text));
+      if (!result) return false;
+      setConversations((list) => upsert(list, result.conversation));
+      if (selectedRef.current === id) {
+        setMessages((list) => [...list.filter((m) => m.seq < result.user.seq), result.user, reconcile(result.assistant)]);
       }
       return true;
     },
@@ -246,8 +272,10 @@ export function useConversations(workspaceId: WorkspaceId) {
     create,
     rename,
     setModel,
+    setInstructions,
     remove,
     send,
+    edit,
     cancel,
     retry,
   };

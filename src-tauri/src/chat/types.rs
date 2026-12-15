@@ -11,6 +11,8 @@ pub struct Conversation {
     pub title: String,
     /// The model new answers come from. `None` until the user picks one.
     pub model: Option<ModelRef>,
+    /// Standing instructions sent to the model as its system prompt. Empty when unset.
+    pub instructions: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -105,6 +107,9 @@ pub struct Message {
     pub stop_reason: Option<StopReason>,
     pub error: Option<ProviderError>,
     pub attachments: Vec<AttachmentInfo>,
+    /// For answers: earlier messages left out of the request to fit the context window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_omitted: Option<u32>,
     pub created_at: String,
     /// For an answer still streaming: how many delta events `content` already includes.
     #[serde(skip_serializing_if = "Option::is_none")]

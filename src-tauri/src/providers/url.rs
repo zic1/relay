@@ -27,7 +27,9 @@ pub fn normalize_base_url(raw: &str) -> Result<String, AppError> {
     }
     let authority = uri.authority().ok_or_else(|| invalid("has no host"))?;
     if authority.as_str().contains('@') {
-        return Err(invalid("can't contain a user name or password; save the key separately"));
+        return Err(invalid(
+            "can't contain a user name or password; save the key separately",
+        ));
     }
     if authority.host().is_empty() {
         return Err(invalid("has no host"));
@@ -37,9 +39,14 @@ pub fn normalize_base_url(raw: &str) -> Result<String, AppError> {
 
 /// True for `localhost`, `*.localhost` and loopback IP addresses.
 pub fn is_loopback(base_url: &str) -> bool {
-    let Ok(uri) = base_url.parse::<Uri>() else { return false };
+    let Ok(uri) = base_url.parse::<Uri>() else {
+        return false;
+    };
     let Some(host) = uri.host() else { return false };
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
     host == "localhost"
         || host.ends_with(".localhost")
         || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
@@ -51,7 +58,11 @@ pub fn may_send_key(base_url: &str) -> bool {
 }
 
 pub fn join(base_url: &str, path: &str) -> String {
-    format!("{}/{}", base_url.trim_end_matches('/'), path.trim_start_matches('/'))
+    format!(
+        "{}/{}",
+        base_url.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
 }
 
 /// Percent-encodes a query parameter value (page tokens, model ids).
@@ -73,9 +84,18 @@ mod tests {
 
     #[test]
     fn normalizes_good_urls() {
-        assert_eq!(normalize_base_url(" https://api.openai.com/v1/ ").unwrap(), "https://api.openai.com/v1");
-        assert_eq!(normalize_base_url("http://localhost:11434").unwrap(), "http://localhost:11434");
-        assert_eq!(normalize_base_url("http://[::1]:8080/v1").unwrap(), "http://[::1]:8080/v1");
+        assert_eq!(
+            normalize_base_url(" https://api.openai.com/v1/ ").unwrap(),
+            "https://api.openai.com/v1"
+        );
+        assert_eq!(
+            normalize_base_url("http://localhost:11434").unwrap(),
+            "http://localhost:11434"
+        );
+        assert_eq!(
+            normalize_base_url("http://[::1]:8080/v1").unwrap(),
+            "http://[::1]:8080/v1"
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { Check, Copy } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { highlight, TOKEN_CLASS } from "./highlight";
 
 /**
  * A small Markdown renderer for model answers: fenced code, headings, lists, quotes, tables,
@@ -248,6 +249,7 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
 }
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {
+  const tokens = useMemo(() => highlight(lang, text), [lang, text]);
   return (
     <div className="my-3 overflow-hidden rounded-md border bg-canvas">
       <div className="flex h-7 items-center justify-between border-b px-2.5">
@@ -255,7 +257,17 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
         <CopyButton text={text} />
       </div>
       <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12.5px] leading-relaxed">
-        <code>{text}</code>
+        <code>
+          {tokens.map((t, i) =>
+            t.kind === "plain" ? (
+              <Fragment key={i}>{t.text}</Fragment>
+            ) : (
+              <span key={i} className={TOKEN_CLASS[t.kind]}>
+                {t.text}
+              </span>
+            ),
+          )}
+        </code>
       </pre>
     </div>
   );

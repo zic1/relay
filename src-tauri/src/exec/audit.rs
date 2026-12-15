@@ -66,7 +66,10 @@ pub fn update(conn: &Connection, run: &CommandRun) -> Result<(), AppError> {
 }
 
 pub fn save_output(conn: &Connection, id: &str, output: &[OutputChunk]) -> Result<(), AppError> {
-    conn.execute("UPDATE command_runs SET output_json = ?2 WHERE id = ?1", params![id, to_json(&output)])?;
+    conn.execute(
+        "UPDATE command_runs SET output_json = ?2 WHERE id = ?1",
+        params![id, to_json(&output)],
+    )?;
     Ok(())
 }
 
@@ -78,7 +81,11 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<CommandRun> {
         id: r.get("id")?,
         workspace_id: r.get("workspace_id")?,
         workspace_name: r.get("workspace_name")?,
-        origin: if origin == "agent" { super::types::Origin::Agent } else { super::types::Origin::User },
+        origin: if origin == "agent" {
+            super::types::Origin::Agent
+        } else {
+            super::types::Origin::User
+        },
         session_id: r.get("session_id")?,
         command: r.get("command")?,
         program: r.get("program")?,
@@ -102,19 +109,30 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<CommandRun> {
 
 pub fn get(conn: &Connection, id: &str) -> Result<(CommandRun, Vec<OutputChunk>), AppError> {
     let found = conn
-        .query_row(&format!("SELECT {COLUMNS}, output_json FROM command_runs WHERE id = ?1"), params![id], |r| {
-            let output: Option<String> = r.get("output_json")?;
-            Ok((from_row(r)?, output))
-        })
+        .query_row(
+            &format!("SELECT {COLUMNS}, output_json FROM command_runs WHERE id = ?1"),
+            params![id],
+            |r| {
+                let output: Option<String> = r.get("output_json")?;
+                Ok((from_row(r)?, output))
+            },
+        )
         .optional()?;
     let (run, output) = found.ok_or_else(|| AppError::NotFound(format!("command {id}")))?;
-    let output = output.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let output = output
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     Ok((run, output))
 }
 
 /// Newest first. `before` is a `requested_at` cursor for paging.
 #[cfg(test)]
-pub fn list(conn: &Connection, workspace_id: Option<&str>, before: Option<&str>, limit: u32) -> Result<Vec<CommandRun>, AppError> {
+pub fn list(
+    conn: &Connection,
+    workspace_id: Option<&str>,
+    before: Option<&str>,
+    limit: u32,
+) -> Result<Vec<CommandRun>, AppError> {
     let limit = limit.clamp(1, 500) as i64;
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM command_runs
@@ -127,7 +145,9 @@ pub fn list(conn: &Connection, workspace_id: Option<&str>, before: Option<&str>,
 
 /// An agent session's commands, oldest first (the action log).
 pub fn list_for_session(conn: &Connection, session_id: &str) -> Result<Vec<CommandRun>, AppError> {
-    let mut stmt = conn.prepare(&format!("SELECT {COLUMNS} FROM command_runs WHERE session_id = ?1 ORDER BY requested_at"))?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM command_runs WHERE session_id = ?1 ORDER BY requested_at"
+    ))?;
     let rows = stmt.query_map(params![session_id], from_row)?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }

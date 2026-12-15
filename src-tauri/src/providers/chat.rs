@@ -1,5 +1,6 @@
 //! Per-protocol chat: request bodies and response decoding, streamed or in one piece.
-//! Text only for now (no tools, no images). Requests are built by `adapters::build_request`,
+//! Text only (no tools, no images), with an optional system instruction kept apart from the
+//! conversation. Requests are built by `adapters::build_request`,
 //! so the key transport rule applies here too.
 
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,11 @@ pub struct ChatParams<'a> {
     pub turns: &'a [Turn],
     pub stream: bool,
     pub max_output_tokens: Option<u64>,
+    /// Standing instructions for the model, sent through the protocol's system channel.
+    pub system: Option<&'a str>,
+    /// Whether the model accepts a system prompt. If not, the instructions lead the first
+    /// message instead, marked as instructions, rather than being dropped.
+    pub system_supported: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,16 +129,38 @@ fn role_name(role: Role, protocol: Protocol) -> &'static str {
 }
 
 pub fn request(t: &Target, p: &ChatParams) -> Result<HttpRequest, ProviderError> {
-    let turns = normalize(p.turns);
+    let mut turns = normalize(p.turns);
     if turns.first().map(|t| t.role) != Some(Role::User) {
-        return Err(ProviderError::new(ProviderErrorKind::InvalidRequest, "A conversation has to start with a message from you."));
+        return Err(ProviderError::new(
+            ProviderErrorKind::InvalidRequest,
+            "A conversation has to start with a message from you.",
+        ));
     }
-    let messages: Vec<Value> =
-        turns.iter().map(|turn| json!({ "role": role_name(turn.role, t.protocol), "content": turn.text })).collect();
+    let system = p.system.map(str::trim).filter(|s| !s.is_empty());
+    let system = match system {
+        Some(s) if !p.system_supported => {
+            turns[0].text = format!("<instructions>\n{s}\n</instructions>\n\n{}", turns[0].text);
+            None
+        }
+        other => other,
+    };
+    let mut messages: Vec<Value> = turns
+        .iter()
+        .map(|turn| json!({ "role": role_name(turn.role, t.protocol), "content": turn.text }))
+        .collect();
+    if let (Some(s), Protocol::OpenaiCompatible | Protocol::Ollama) = (system, t.protocol) {
+        messages.insert(0, json!({ "role": "system", "content": s }));
+    }
     let (url, body) = match t.protocol {
         Protocol::Anthropic => {
-            let max = p.max_output_tokens.unwrap_or(DEFAULT_MAX_OUTPUT).clamp(1, MAX_OUTPUT_CAP);
-            let body = json!({ "model": p.model_id, "max_tokens": max, "messages": messages, "stream": p.stream });
+            let max = p
+                .max_output_tokens
+                .unwrap_or(DEFAULT_MAX_OUTPUT)
+                .clamp(1, MAX_OUTPUT_CAP);
+            let mut body = json!({ "model": p.model_id, "max_tokens": max, "messages": messages, "stream": p.stream });
+            if let Some(s) = system {
+                body["system"] = json!(s);
+            }
             (join(t.root(), "v1/messages"), body)
         }
         Protocol::OpenaiCompatible => {
@@ -147,13 +175,25 @@ pub fn request(t: &Target, p: &ChatParams) -> Result<HttpRequest, ProviderError>
                 .iter()
                 .map(|turn| json!({ "role": role_name(turn.role, Protocol::Gemini), "parts": [{ "text": turn.text }] }))
                 .collect();
-            let method = if p.stream { "streamGenerateContent?alt=sse" } else { "generateContent" };
-            let url = join(t.root(), &format!("v1beta/models/{}:{method}", encode_query(p.model_id)));
-            (url, json!({ "contents": contents }))
+            let method = if p.stream {
+                "streamGenerateContent?alt=sse"
+            } else {
+                "generateContent"
+            };
+            let url = join(
+                t.root(),
+                &format!("v1beta/models/{}:{method}", encode_query(p.model_id)),
+            );
+            let mut body = json!({ "contents": contents });
+            if let Some(s) = system {
+                body["systemInstruction"] = json!({ "parts": [{ "text": s }] });
+            }
+            (url, body)
         }
-        Protocol::Ollama => {
-            (join(t.root(), "api/chat"), json!({ "model": p.model_id, "messages": messages, "stream": p.stream }))
-        }
+        Protocol::Ollama => (
+            join(t.root(), "api/chat"),
+            json!({ "model": p.model_id, "messages": messages, "stream": p.stream }),
+        ),
     };
     build_request(t, Method::Post, url, Some(body))
 }
@@ -176,11 +216,22 @@ fn str_at<'v>(v: &'v Value, path: &str) -> Option<&'v str> {
 
 impl<'a> Decoder<'a> {
     pub fn new(protocol: Protocol, key: Option<&'a str>) -> Self {
-        Self { protocol, key, usage: None, stop: None }
+        Self {
+            protocol,
+            key,
+            usage: None,
+            stop: None,
+        }
     }
 
     fn error(&self, kind: ProviderErrorKind, message: &str) -> ProviderError {
-        ProviderError::new(kind, format!("The provider reported an error: {}", scrub(message, self.key)))
+        ProviderError::new(
+            kind,
+            format!(
+                "The provider reported an error: {}",
+                scrub(message, self.key)
+            ),
+        )
     }
 
     /// One line of a stream. Returns the deltas and whether the stream says it is finished.
@@ -212,16 +263,32 @@ impl<'a> Decoder<'a> {
     pub fn full(&mut self, value: &Value) -> Result<Vec<Delta>, ProviderError> {
         if self.protocol == Protocol::Anthropic {
             let mut out = Vec::new();
-            for block in value.get("content").and_then(Value::as_array).into_iter().flatten() {
+            for block in value
+                .get("content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 match block.get("type").and_then(Value::as_str) {
-                    Some("text") => out.extend(block.get("text").and_then(Value::as_str).map(|s| Delta::Text(s.into()))),
-                    Some("thinking") => {
-                        out.extend(block.get("thinking").and_then(Value::as_str).map(|s| Delta::Reasoning(s.into())))
-                    }
+                    Some("text") => out.extend(
+                        block
+                            .get("text")
+                            .and_then(Value::as_str)
+                            .map(|s| Delta::Text(s.into())),
+                    ),
+                    Some("thinking") => out.extend(
+                        block
+                            .get("thinking")
+                            .and_then(Value::as_str)
+                            .map(|s| Delta::Reasoning(s.into())),
+                    ),
                     _ => {}
                 }
             }
-            self.stop = value.get("stop_reason").and_then(Value::as_str).map(anthropic_stop);
+            self.stop = value
+                .get("stop_reason")
+                .and_then(Value::as_str)
+                .map(anthropic_stop);
             self.usage = anthropic_usage(value.get("usage"), None);
             return Ok(out);
         }
@@ -234,7 +301,10 @@ impl<'a> Decoder<'a> {
             if let Some(r) = message.and_then(openai_reasoning) {
                 out.push(Delta::Reasoning(r.into()));
             }
-            if let Some(text) = message.and_then(|m| m.get("content")).and_then(Value::as_str) {
+            if let Some(text) = message
+                .and_then(|m| m.get("content"))
+                .and_then(Value::as_str)
+            {
                 out.push(Delta::Text(text.into()));
             }
             self.stop = str_at(value, "/choices/0/finish_reason").map(openai_stop);
@@ -264,7 +334,9 @@ impl<'a> Decoder<'a> {
                 let delta = v.get("delta");
                 let out = match delta.and_then(|d| d.get("type")).and_then(Value::as_str) {
                     Some("text_delta") => str_at(v, "/delta/text").map(|s| Delta::Text(s.into())),
-                    Some("thinking_delta") => str_at(v, "/delta/thinking").map(|s| Delta::Reasoning(s.into())),
+                    Some("thinking_delta") => {
+                        str_at(v, "/delta/thinking").map(|s| Delta::Reasoning(s.into()))
+                    }
                     _ => None,
                 };
                 Ok((out.into_iter().collect(), false))
@@ -301,7 +373,11 @@ impl<'a> Decoder<'a> {
             if let Some(r) = openai_reasoning(delta) {
                 out.push(Delta::Reasoning(r.into()));
             }
-            if let Some(text) = delta.get("content").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            if let Some(text) = delta
+                .get("content")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 out.push(Delta::Text(text.into()));
             }
         }
@@ -319,9 +395,20 @@ impl<'a> Decoder<'a> {
             return Err(self.error(ProviderErrorKind::Unknown, err_message(err)));
         }
         let mut out = Vec::new();
-        for part in v.pointer("/candidates/0/content/parts").and_then(Value::as_array).into_iter().flatten() {
-            let Some(text) = part.get("text").and_then(Value::as_str) else { continue };
-            if part.get("thought").and_then(Value::as_bool).unwrap_or(false) {
+        for part in v
+            .pointer("/candidates/0/content/parts")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(text) = part.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if part
+                .get("thought")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
                 out.push(Delta::Reasoning(text.into()));
             } else {
                 out.push(Delta::Text(text.into()));
@@ -331,9 +418,8 @@ impl<'a> Decoder<'a> {
             self.stop = Some(match reason {
                 "STOP" => StopReason::End,
                 "MAX_TOKENS" => StopReason::MaxTokens,
-                "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" | "IMAGE_SAFETY" => {
-                    StopReason::Refusal
-                }
+                "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII"
+                | "IMAGE_SAFETY" => StopReason::Refusal,
                 _ => StopReason::End,
             });
         }
@@ -341,7 +427,8 @@ impl<'a> Decoder<'a> {
             self.stop = Some(StopReason::Refusal);
         }
         if let Some(meta) = v.get("usageMetadata") {
-            let output = u64_at(meta, "/candidatesTokenCount").unwrap_or(0) + u64_at(meta, "/thoughtsTokenCount").unwrap_or(0);
+            let output = u64_at(meta, "/candidatesTokenCount").unwrap_or(0)
+                + u64_at(meta, "/thoughtsTokenCount").unwrap_or(0);
             self.usage = Some(TokenUsage {
                 input_tokens: u64_at(meta, "/promptTokenCount").unwrap_or(0),
                 output_tokens: output,
@@ -381,7 +468,9 @@ impl<'a> Decoder<'a> {
 }
 
 fn err_message(err: &Value) -> &str {
-    err.as_str().or_else(|| err.get("message").and_then(Value::as_str)).unwrap_or("unknown error")
+    err.as_str()
+        .or_else(|| err.get("message").and_then(Value::as_str))
+        .unwrap_or("unknown error")
 }
 
 fn anthropic_stop(reason: &str) -> StopReason {
@@ -396,7 +485,9 @@ fn anthropic_stop(reason: &str) -> StopReason {
 
 /// Anthropic sends input usage at the start and output usage at the end; later values win.
 fn anthropic_usage(usage: Option<&Value>, previous: Option<TokenUsage>) -> Option<TokenUsage> {
-    let Some(u) = usage.filter(|u| u.is_object()) else { return previous };
+    let Some(u) = usage.filter(|u| u.is_object()) else {
+        return previous;
+    };
     let prev = previous.unwrap_or_default();
     Some(TokenUsage {
         input_tokens: u64_at(u, "/input_tokens").unwrap_or(prev.input_tokens),
@@ -435,14 +526,24 @@ fn openai_usage(usage: Option<&Value>) -> Option<TokenUsage> {
 
 /// Runs one chat request, handing each piece of the answer to `on_delta` as it arrives.
 /// `on_delta` returns `false` to cancel; the connection is dropped at the next line.
-pub fn run(http: &dyn Http, t: &Target, p: &ChatParams, on_delta: &mut dyn FnMut(Delta) -> bool) -> Outcome {
-    let failed = |error: ProviderError| Outcome { stop: StopReason::Error, usage: None, error: Some(error) };
+pub fn run(
+    http: &dyn Http,
+    t: &Target,
+    p: &ChatParams,
+    on_delta: &mut dyn FnMut(Delta) -> bool,
+) -> Outcome {
+    let failed = |error: ProviderError| Outcome {
+        stop: StopReason::Error,
+        usage: None,
+        error: Some(error),
+    };
     let request = match request(t, p) {
         Ok(r) => r,
         Err(e) => return failed(e),
     };
     let mut decoder = Decoder::new(t.protocol, t.key);
     let mut got_text = false;
+    let mut saw_done = false;
     let mut cancelled = false;
     let mut error: Option<ProviderError> = None;
 
@@ -457,6 +558,7 @@ pub fn run(http: &dyn Http, t: &Target, p: &ChatParams, on_delta: &mut dyn FnMut
                             return false;
                         }
                     }
+                    saw_done |= done;
                     !done
                 }
                 Err(e) => {
@@ -471,7 +573,10 @@ pub fn run(http: &dyn Http, t: &Target, p: &ChatParams, on_delta: &mut dyn FnMut
             Err(e) => error = error.or(Some(e)),
         }
     } else {
-        let result = http.send(&request).and_then(|r| json_body(&r, t.key)).and_then(|v| decoder.full(&v));
+        let result = http
+            .send(&request)
+            .and_then(|r| json_body(&r, t.key))
+            .and_then(|v| decoder.full(&v));
         match result {
             Ok(deltas) => {
                 for delta in deltas {
@@ -488,13 +593,31 @@ pub fn run(http: &dyn Http, t: &Target, p: &ChatParams, on_delta: &mut dyn FnMut
 
     let usage = decoder.usage.take();
     if cancelled {
-        return Outcome { stop: StopReason::Cancelled, usage, error: None };
+        return Outcome {
+            stop: StopReason::Cancelled,
+            usage,
+            error: None,
+        };
     }
     if let Some(error) = error {
-        return Outcome { stop: StopReason::Error, usage, error: Some(error) };
+        return Outcome {
+            stop: StopReason::Error,
+            usage,
+            error: Some(error),
+        };
     }
     match decoder.stop {
         Some(stop) => Outcome { stop, usage, error: None },
+        // A stream that stops without its end marker or a finish reason was cut off (dropped
+        // connection, proxy timeout): keep what arrived, but don't present it as complete.
+        None if p.stream && !saw_done && got_text => Outcome {
+            stop: StopReason::Error,
+            usage,
+            error: Some(ProviderError::new(
+                ProviderErrorKind::Network,
+                "The connection closed before the answer finished. What arrived is kept; retry for a full answer.",
+            )),
+        },
         None if got_text => Outcome { stop: StopReason::End, usage, error: None },
         None => failed(ProviderError::new(
             ProviderErrorKind::Unsupported,
@@ -520,27 +643,62 @@ mod tests {
     impl Http for Canned {
         fn send(&self, request: &HttpRequest) -> Result<HttpResponse, ProviderError> {
             self.seen.lock().unwrap().push(request.clone());
-            Ok(HttpResponse { status: self.status, retry_after: None, body: self.body.clone() })
+            Ok(HttpResponse {
+                status: self.status,
+                retry_after: None,
+                body: self.body.clone(),
+            })
         }
     }
 
     fn canned(status: u16, body: &str) -> Canned {
-        Canned { status, body: body.into(), seen: Mutex::new(Vec::new()) }
+        Canned {
+            status,
+            body: body.into(),
+            seen: Mutex::new(Vec::new()),
+        }
     }
 
     fn turns() -> Vec<Turn> {
         vec![
-            Turn { role: Role::User, text: "Hi".into() },
-            Turn { role: Role::Assistant, text: "Hello!".into() },
-            Turn { role: Role::User, text: "What is 2+2?".into() },
+            Turn {
+                role: Role::User,
+                text: "Hi".into(),
+            },
+            Turn {
+                role: Role::Assistant,
+                text: "Hello!".into(),
+            },
+            Turn {
+                role: Role::User,
+                text: "What is 2+2?".into(),
+            },
         ]
     }
 
-    fn collect(http: &dyn Http, protocol: Protocol, base: &str, key: Option<&str>, stream: bool) -> (String, String, Outcome) {
+    fn collect(
+        http: &dyn Http,
+        protocol: Protocol,
+        base: &str,
+        key: Option<&str>,
+        stream: bool,
+    ) -> (String, String, Outcome) {
         let headers = BTreeMap::new();
-        let t = Target { protocol, base_url: base, headers: &headers, key };
+        let t = Target {
+            protocol,
+            base_url: base,
+            headers: &headers,
+            key,
+        };
         let turns = turns();
-        let p = ChatParams { model_id: "m-1", turns: &turns, stream, max_output_tokens: None };
+        let p = ChatParams {
+            model_id: "m-1",
+            turns: &turns,
+            stream,
+            max_output_tokens: None,
+            system: None,
+            system_supported: true,
+        };
         let (mut text, mut reasoning) = (String::new(), String::new());
         let outcome = run(http, &t, &p, &mut |d| {
             match d {
@@ -555,11 +713,26 @@ mod tests {
     #[test]
     fn normalize_merges_and_drops() {
         let t = normalize(&[
-            Turn { role: Role::User, text: "a".into() },
-            Turn { role: Role::Assistant, text: "  ".into() },
-            Turn { role: Role::User, text: "b".into() },
+            Turn {
+                role: Role::User,
+                text: "a".into(),
+            },
+            Turn {
+                role: Role::Assistant,
+                text: "  ".into(),
+            },
+            Turn {
+                role: Role::User,
+                text: "b".into(),
+            },
         ]);
-        assert_eq!(t, vec![Turn { role: Role::User, text: "a\n\nb".into() }]);
+        assert_eq!(
+            t,
+            vec![Turn {
+                role: Role::User,
+                text: "a\n\nb".into()
+            }]
+        );
     }
 
     #[test]
@@ -576,13 +749,24 @@ data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text
 data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}
 data: {"type":"message_stop"}"#;
         let http = canned(200, body);
-        let (text, reasoning, outcome) = collect(&http, Protocol::Anthropic, "https://api.anthropic.com/v1", Some("k-123456"), true);
+        let (text, reasoning, outcome) = collect(
+            &http,
+            Protocol::Anthropic,
+            "https://api.anthropic.com/v1",
+            Some("k-123456"),
+            true,
+        );
         assert_eq!(text, "It is 4.");
         assert_eq!(reasoning, "hmm");
         assert_eq!(outcome.stop, StopReason::End);
         assert_eq!(
             outcome.usage,
-            Some(TokenUsage { input_tokens: 12, output_tokens: 7, cache_read_tokens: Some(3), cache_write_tokens: None })
+            Some(TokenUsage {
+                input_tokens: 12,
+                output_tokens: 7,
+                cache_read_tokens: Some(3),
+                cache_write_tokens: None
+            })
         );
         let req = &http.seen.lock().unwrap()[0];
         assert_eq!(req.url, "https://api.anthropic.com/v1/messages");
@@ -590,15 +774,23 @@ data: {"type":"message_stop"}"#;
         assert_eq!(body["max_tokens"], 8192);
         assert_eq!(body["stream"], true);
         assert_eq!(body["messages"][1]["role"], "assistant");
-        assert!(req.headers.iter().any(|(k, v)| k == "x-api-key" && v == "k-123456"));
+        assert!(req
+            .headers
+            .iter()
+            .any(|(k, v)| k == "x-api-key" && v == "k-123456"));
     }
 
     #[test]
     fn anthropic_stream_error_is_redacted() {
         let body = r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Par"}}
 data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded for key k-secret-998877"}}"#;
-        let (text, _, outcome) =
-            collect(&canned(200, body), Protocol::Anthropic, "https://api.anthropic.com", Some("k-secret-998877"), true);
+        let (text, _, outcome) = collect(
+            &canned(200, body),
+            Protocol::Anthropic,
+            "https://api.anthropic.com",
+            Some("k-secret-998877"),
+            true,
+        );
         assert_eq!(text, "Par");
         assert_eq!(outcome.stop, StopReason::Error);
         let err = outcome.error.unwrap();
@@ -615,7 +807,13 @@ data: {"choices":[{"delta":{},"finish_reason":"length"}]}
 data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2}}
 data: [DONE]"#;
         let http = canned(200, body);
-        let (text, reasoning, outcome) = collect(&http, Protocol::OpenaiCompatible, "http://localhost:1234/v1", None, true);
+        let (text, reasoning, outcome) = collect(
+            &http,
+            Protocol::OpenaiCompatible,
+            "http://localhost:1234/v1",
+            None,
+            true,
+        );
         assert_eq!((text.as_str(), reasoning.as_str()), ("Four", "think"));
         assert_eq!(outcome.stop, StopReason::MaxTokens);
         assert_eq!(outcome.usage.unwrap().output_tokens, 2);
@@ -629,10 +827,20 @@ data: [DONE]"#;
     fn openai_without_streaming() {
         let body = r#"{"choices":[{"message":{"role":"assistant","content":"Hi there"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}"#;
         let http = canned(200, body);
-        let (text, _, outcome) = collect(&http, Protocol::OpenaiCompatible, "https://api.openai.com/v1", Some("sk-x123"), false);
+        let (text, _, outcome) = collect(
+            &http,
+            Protocol::OpenaiCompatible,
+            "https://api.openai.com/v1",
+            Some("sk-x123"),
+            false,
+        );
         assert_eq!(text, "Hi there");
         assert_eq!(outcome.stop, StopReason::End);
-        assert!(!http.seen.lock().unwrap()[0].body.as_deref().unwrap().contains("stream_options"));
+        assert!(!http.seen.lock().unwrap()[0]
+            .body
+            .as_deref()
+            .unwrap()
+            .contains("stream_options"));
     }
 
     #[test]
@@ -640,8 +848,13 @@ data: [DONE]"#;
         let body = r#"data: {"candidates":[{"content":{"role":"model","parts":[{"text":"plan","thought":true},{"text":"Answer"}]}}]}
 data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":3,"thoughtsTokenCount":2}}"#;
         let http = canned(200, body);
-        let (text, reasoning, outcome) =
-            collect(&http, Protocol::Gemini, "https://generativelanguage.googleapis.com/v1beta", Some("g-key-1"), true);
+        let (text, reasoning, outcome) = collect(
+            &http,
+            Protocol::Gemini,
+            "https://generativelanguage.googleapis.com/v1beta",
+            Some("g-key-1"),
+            true,
+        );
         assert_eq!((text.as_str(), reasoning.as_str()), ("Answer.", "plan"));
         assert_eq!(outcome.usage.unwrap().output_tokens, 5);
         let req = &http.seen.lock().unwrap()[0];
@@ -650,7 +863,13 @@ data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]
         assert!(req.body.as_deref().unwrap().contains(r#""role":"model""#));
 
         let blocked = r#"data: {"promptFeedback":{"blockReason":"SAFETY"}}"#;
-        let (_, _, outcome) = collect(&canned(200, blocked), Protocol::Gemini, "https://g.example", Some("k-1234"), true);
+        let (_, _, outcome) = collect(
+            &canned(200, blocked),
+            Protocol::Gemini,
+            "https://g.example",
+            Some("k-1234"),
+            true,
+        );
         assert_eq!(outcome.stop, StopReason::Refusal);
     }
 
@@ -660,10 +879,19 @@ data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]
 {"message":{"role":"assistant","content":"Yes"},"done":false}
 {"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":4,"eval_count":1}"#;
         let http = canned(200, body);
-        let (text, reasoning, outcome) = collect(&http, Protocol::Ollama, "http://localhost:11434", None, true);
+        let (text, reasoning, outcome) = collect(
+            &http,
+            Protocol::Ollama,
+            "http://localhost:11434",
+            None,
+            true,
+        );
         assert_eq!((text.as_str(), reasoning.as_str()), ("Yes", "ok"));
         assert_eq!(outcome.stop, StopReason::End);
-        assert_eq!(http.seen.lock().unwrap()[0].url, "http://localhost:11434/api/chat");
+        assert_eq!(
+            http.seen.lock().unwrap()[0].url,
+            "http://localhost:11434/api/chat"
+        );
     }
 
     #[test]
@@ -679,9 +907,21 @@ data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]
         assert_eq!(err.kind, ProviderErrorKind::Auth);
         assert!(!err.message.contains("sk-abc12345"));
 
-        let (_, _, outcome) = collect(&canned(200, "<html>"), Protocol::OpenaiCompatible, "http://localhost:8080/v1", None, true);
+        let (_, _, outcome) = collect(
+            &canned(200, "<html>"),
+            Protocol::OpenaiCompatible,
+            "http://localhost:8080/v1",
+            None,
+            true,
+        );
         assert_eq!(outcome.error.unwrap().kind, ProviderErrorKind::Unsupported);
-        let (_, _, outcome) = collect(&canned(200, ""), Protocol::OpenaiCompatible, "http://localhost:8080/v1", None, true);
+        let (_, _, outcome) = collect(
+            &canned(200, ""),
+            Protocol::OpenaiCompatible,
+            "http://localhost:8080/v1",
+            None,
+            true,
+        );
         assert_eq!(outcome.stop, StopReason::Error);
     }
 
@@ -690,9 +930,21 @@ data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]
         let body = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\ndata: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}";
         let http = canned(200, body);
         let headers = BTreeMap::new();
-        let t = Target { protocol: Protocol::OpenaiCompatible, base_url: "http://localhost:1/v1", headers: &headers, key: None };
+        let t = Target {
+            protocol: Protocol::OpenaiCompatible,
+            base_url: "http://localhost:1/v1",
+            headers: &headers,
+            key: None,
+        };
         let turns = turns();
-        let p = ChatParams { model_id: "m", turns: &turns, stream: true, max_output_tokens: None };
+        let p = ChatParams {
+            model_id: "m",
+            turns: &turns,
+            stream: true,
+            max_output_tokens: None,
+            system: None,
+            system_supported: true,
+        };
         let mut seen = 0;
         let outcome = run(&http, &t, &p, &mut |_| {
             seen += 1;
@@ -703,10 +955,91 @@ data: {"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]
     }
 
     #[test]
+    fn system_instructions_use_each_protocols_channel() {
+        let headers = BTreeMap::new();
+        let turns = turns();
+        let body = |protocol, base: &str, supported| {
+            let t = Target {
+                protocol,
+                base_url: base,
+                headers: &headers,
+                key: Some("test-key-1"),
+            };
+            let p = ChatParams {
+                model_id: "m",
+                turns: &turns,
+                stream: true,
+                max_output_tokens: None,
+                system: Some("Be brief."),
+                system_supported: supported,
+            };
+            serde_json::from_str::<Value>(request(&t, &p).unwrap().body.as_deref().unwrap())
+                .unwrap()
+        };
+        let a = body(Protocol::Anthropic, "http://localhost:1", true);
+        assert_eq!(a["system"], "Be brief.");
+        assert!(a["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["role"] != "system"));
+        let o = body(Protocol::OpenaiCompatible, "http://localhost:1/v1", true);
+        assert_eq!(
+            o["messages"][0],
+            json!({ "role": "system", "content": "Be brief." })
+        );
+        let g = body(Protocol::Gemini, "http://localhost:1", true);
+        assert_eq!(g["systemInstruction"]["parts"][0]["text"], "Be brief.");
+        let l = body(Protocol::Ollama, "http://localhost:1", true);
+        assert_eq!(l["messages"][0]["role"], "system");
+        // Without system prompt support the instructions lead the first message.
+        let n = body(Protocol::OpenaiCompatible, "http://localhost:1/v1", false);
+        assert_eq!(n["messages"][0]["role"], "user");
+        assert!(n["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("<instructions>\nBe brief.\n</instructions>"));
+    }
+
+    #[test]
+    fn a_stream_without_an_end_is_reported_as_cut_off() {
+        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"part\"}}]}";
+        let (text, _, outcome) = collect(
+            &canned(200, body),
+            Protocol::OpenaiCompatible,
+            "http://localhost:1/v1",
+            None,
+            true,
+        );
+        assert_eq!(text, "part");
+        assert_eq!(outcome.stop, StopReason::Error);
+        assert_eq!(outcome.error.unwrap().kind, ProviderErrorKind::Network);
+        // [DONE] without a finish reason is a normal end.
+        let done = format!("{body}\ndata: [DONE]");
+        let (_, _, outcome) = collect(
+            &canned(200, &done),
+            Protocol::OpenaiCompatible,
+            "http://localhost:1/v1",
+            None,
+            true,
+        );
+        assert_eq!(outcome.stop, StopReason::End);
+    }
+
+    #[test]
     fn keys_never_go_over_plain_http_to_remote_hosts() {
         let http = canned(200, "");
-        let (_, _, outcome) = collect(&http, Protocol::OpenaiCompatible, "http://example.com/v1", Some("sk-1234567"), true);
-        assert_eq!(outcome.error.unwrap().kind, ProviderErrorKind::InvalidRequest);
+        let (_, _, outcome) = collect(
+            &http,
+            Protocol::OpenaiCompatible,
+            "http://example.com/v1",
+            Some("sk-1234567"),
+            true,
+        );
+        assert_eq!(
+            outcome.error.unwrap().kind,
+            ProviderErrorKind::InvalidRequest
+        );
         assert!(http.seen.lock().unwrap().is_empty());
     }
 }

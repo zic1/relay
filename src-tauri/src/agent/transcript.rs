@@ -24,7 +24,11 @@ fn cap(text: String) -> String {
 
 /// One line describing a tool call: the command, the file, the URL...
 pub fn tool_summary(tool: &str, input: &Value) -> String {
-    let pick = |keys: &[&str]| keys.iter().find_map(|k| input.get(*k).and_then(Value::as_str)).map(str::to_string);
+    let pick = |keys: &[&str]| {
+        keys.iter()
+            .find_map(|k| input.get(*k).and_then(Value::as_str))
+            .map(str::to_string)
+    };
     let found = match tool {
         "relay_run_command" | "shell" | "bash" => pick(&["command"]),
         "read" | "edit" | "write" => pick(&["filePath", "path", "file"]),
@@ -35,8 +39,20 @@ pub fn tool_summary(tool: &str, input: &Value) -> String {
         _ => None,
     };
     found
-        .or_else(|| input.as_object().and_then(|o| o.values().find_map(Value::as_str)).map(str::to_string))
-        .map(|t| t.lines().next().unwrap_or_default().chars().take(200).collect())
+        .or_else(|| {
+            input
+                .as_object()
+                .and_then(|o| o.values().find_map(Value::as_str))
+                .map(str::to_string)
+        })
+        .map(|t| {
+            t.lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(200)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -44,15 +60,25 @@ pub fn tool_summary(tool: &str, input: &Value) -> String {
 pub fn content_text(content: Option<&Value>) -> String {
     let text = content
         .and_then(Value::as_array)
-        .map(|blocks| blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"))
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|b| b.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
         .unwrap_or_default();
     cap(text)
 }
 
 fn part(v: &Value) -> Option<Part> {
     match s(v, "type") {
-        "text" => Some(Part::Text { text: s(v, "text").to_string() }),
-        "reasoning" => Some(Part::Reasoning { text: s(v, "text").to_string() }),
+        "text" => Some(Part::Text {
+            text: s(v, "text").to_string(),
+        }),
+        "reasoning" => Some(Part::Reasoning {
+            text: s(v, "text").to_string(),
+        }),
         "tool" => {
             let tool = s(v, "name").to_string();
             let state = v.get("state").cloned().unwrap_or(Value::Null);
@@ -64,9 +90,19 @@ fn part(v: &Value) -> Option<Part> {
             };
             let mut output = content_text(state.get("content"));
             if output.is_empty() {
-                output = state.pointer("/error/message").and_then(Value::as_str).unwrap_or_default().to_string();
+                output = state
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
             }
-            Some(Part::Tool { call_id: s(v, "id").to_string(), summary: tool_summary(&tool, &input), tool, status, output })
+            Some(Part::Tool {
+                call_id: s(v, "id").to_string(),
+                summary: tool_summary(&tool, &input),
+                tool,
+                status,
+                output,
+            })
         }
         _ => None,
     }
@@ -74,7 +110,11 @@ fn part(v: &Value) -> Option<Part> {
 
 /// Converts the engine's message list (newest first, as it pages) to a transcript, oldest first.
 pub fn transcript(messages: &[Value]) -> Vec<TranscriptItem> {
-    let created = |m: &Value| m.pointer("/time/created").and_then(Value::as_i64).unwrap_or(0);
+    let created = |m: &Value| {
+        m.pointer("/time/created")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+    };
     let mut ordered: Vec<&Value> = messages.iter().collect();
     if ordered.first().map(|m| created(m)) > ordered.last().map(|m| created(m)) {
         ordered.reverse();
@@ -87,15 +127,30 @@ pub fn transcript(messages: &[Value]) -> Vec<TranscriptItem> {
             let at = created(m);
             let id = s(m, "id").to_string();
             Some(match s(m, "type") {
-                "user" => TranscriptItem::User { id, text: s(m, "text").to_string(), at },
+                "user" => TranscriptItem::User {
+                    id,
+                    text: s(m, "text").to_string(),
+                    at,
+                },
                 "assistant" => TranscriptItem::Assistant {
                     id,
-                    model_id: m.pointer("/model/id").and_then(Value::as_str).map(str::to_string),
-                    parts: m.get("content").and_then(Value::as_array).map(|c| c.iter().filter_map(part).collect()).unwrap_or_default(),
+                    model_id: m
+                        .pointer("/model/id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    parts: m
+                        .get("content")
+                        .and_then(Value::as_array)
+                        .map(|c| c.iter().filter_map(part).collect())
+                        .unwrap_or_default(),
                     finish: m.get("finish").and_then(Value::as_str).map(str::to_string),
                     at,
                 },
-                "idle" => TranscriptItem::Idle { id, outcome: s(m, "outcome").to_string(), at },
+                "idle" => TranscriptItem::Idle {
+                    id,
+                    outcome: s(m, "outcome").to_string(),
+                    at,
+                },
                 _ => return None,
             })
         })
@@ -119,19 +174,32 @@ pub fn map_event(kind: &str, data: &Value, tools: &mut ToolNames) -> Option<Agen
     let ordinal = || data.get("ordinal").and_then(Value::as_u64).unwrap_or(0) as u32;
     Some(match kind {
         "session.execution.started" => AgentEvent::TurnStarted,
-        "session.text.delta" => AgentEvent::TextDelta { message_id: message_id(), ordinal: ordinal(), text: s(data, "delta").to_string() },
-        "session.reasoning.delta" => {
-            AgentEvent::ReasoningDelta { message_id: message_id(), ordinal: ordinal(), text: s(data, "delta").to_string() }
-        }
+        "session.text.delta" => AgentEvent::TextDelta {
+            message_id: message_id(),
+            ordinal: ordinal(),
+            text: s(data, "delta").to_string(),
+        },
+        "session.reasoning.delta" => AgentEvent::ReasoningDelta {
+            message_id: message_id(),
+            ordinal: ordinal(),
+            text: s(data, "delta").to_string(),
+        },
         "session.tool.input.started" => {
-            tools.0.insert(s(data, "id").to_string(), s(data, "name").to_string());
+            tools
+                .0
+                .insert(s(data, "id").to_string(), s(data, "name").to_string());
             return None;
         }
         "session.tool.called" => {
             let call_id = s(data, "id").to_string();
             let tool = tools.name(&call_id);
             let summary = tool_summary(&tool, data.get("input").unwrap_or(&Value::Null));
-            AgentEvent::ToolStarted { message_id: message_id(), call_id, tool, summary }
+            AgentEvent::ToolStarted {
+                message_id: message_id(),
+                call_id,
+                tool,
+                summary,
+            }
         }
         "session.tool.success" => AgentEvent::ToolFinished {
             message_id: message_id(),
@@ -142,12 +210,27 @@ pub fn map_event(kind: &str, data: &Value, tools: &mut ToolNames) -> Option<Agen
         "session.tool.failed" => {
             let mut output = content_text(data.get("content"));
             if output.is_empty() {
-                output = data.pointer("/error/message").and_then(Value::as_str).unwrap_or("The tool failed.").to_string();
+                output = data
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("The tool failed.")
+                    .to_string();
             }
-            AgentEvent::ToolFinished { message_id: message_id(), call_id: s(data, "id").to_string(), ok: false, output }
+            AgentEvent::ToolFinished {
+                message_id: message_id(),
+                call_id: s(data, "id").to_string(),
+                ok: false,
+                output,
+            }
         }
-        "session.execution.succeeded" => AgentEvent::TurnFinished { outcome: TurnOutcome::Completed, error: None },
-        "session.execution.interrupted" => AgentEvent::TurnFinished { outcome: TurnOutcome::Cancelled, error: None },
+        "session.execution.succeeded" => AgentEvent::TurnFinished {
+            outcome: TurnOutcome::Completed,
+            error: None,
+        },
+        "session.execution.interrupted" => AgentEvent::TurnFinished {
+            outcome: TurnOutcome::Cancelled,
+            error: None,
+        },
         "session.execution.failed" => AgentEvent::TurnFinished {
             outcome: TurnOutcome::Failed,
             error: Some(
@@ -185,10 +268,20 @@ mod tests {
         assert_eq!(t.len(), 3);
         assert!(matches!(&t[0], TranscriptItem::User { text, .. } if text == "RUN: git status"));
         match &t[1] {
-            TranscriptItem::Assistant { parts, model_id, finish, .. } => {
+            TranscriptItem::Assistant {
+                parts,
+                model_id,
+                finish,
+                ..
+            } => {
                 assert_eq!(model_id.as_deref(), Some("fake-agent"));
                 assert_eq!(finish.as_deref(), Some("stop"));
-                assert_eq!(parts[0], Part::Text { text: "Let me do that.".into() });
+                assert_eq!(
+                    parts[0],
+                    Part::Text {
+                        text: "Let me do that.".into()
+                    }
+                );
                 assert_eq!(
                     parts[1],
                     Part::Tool {
@@ -208,15 +301,28 @@ mod tests {
     #[test]
     fn events_map_with_tool_names() {
         let mut names = ToolNames::default();
-        assert!(map_event("session.tool.input.started", &json!({"id":"c1","name":"edit","assistantMessageID":"m"}), &mut names).is_none());
-        match map_event("session.tool.called", &json!({"id":"c1","assistantMessageID":"m","input":{"filePath":"src/a.rs"}}), &mut names) {
+        assert!(map_event(
+            "session.tool.input.started",
+            &json!({"id":"c1","name":"edit","assistantMessageID":"m"}),
+            &mut names
+        )
+        .is_none());
+        match map_event(
+            "session.tool.called",
+            &json!({"id":"c1","assistantMessageID":"m","input":{"filePath":"src/a.rs"}}),
+            &mut names,
+        ) {
             Some(AgentEvent::ToolStarted { tool, summary, .. }) => {
                 assert_eq!(tool, "edit");
                 assert_eq!(summary, "src/a.rs");
             }
             other => panic!("{other:?}"),
         }
-        match map_event("session.tool.failed", &json!({"id":"c1","assistantMessageID":"m","error":{"type":"permission.rejected","message":"Rejected in Relay."}}), &mut names) {
+        match map_event(
+            "session.tool.failed",
+            &json!({"id":"c1","assistantMessageID":"m","error":{"type":"permission.rejected","message":"Rejected in Relay."}}),
+            &mut names,
+        ) {
             Some(AgentEvent::ToolFinished { ok, output, .. }) => {
                 assert!(!ok);
                 assert_eq!(output, "Rejected in Relay.");

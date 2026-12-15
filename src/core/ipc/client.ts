@@ -122,12 +122,14 @@ interface Commands {
   conversation_create: { args: Ws & { model: ModelRef | null }; result: Conversation };
   conversation_rename: { args: { id: ConversationId; title: string }; result: Conversation };
   conversation_set_model: { args: { id: ConversationId; model: ModelRef }; result: Conversation };
+  conversation_set_instructions: { args: { id: ConversationId; instructions: string }; result: Conversation };
   conversation_delete: { args: { id: ConversationId }; result: null };
   conversation_messages: { args: { id: ConversationId }; result: Message[] };
   chat_send: {
     args: { conversationId: ConversationId; text: string; attachments: WorkspacePath[] };
     result: SendResult;
   };
+  chat_edit: { args: { messageId: MessageId; text: string }; result: SendResult };
   chat_cancel: { args: { messageId: MessageId }; result: Message };
   chat_retry: { args: { messageId: MessageId }; result: Message };
   agent_status: { args: Ws; result: EngineStatus };
@@ -222,9 +224,11 @@ const conversations: ConversationService = {
   create: (workspaceId, model) => invoke("conversation_create", { workspaceId, model }),
   rename: (id, title) => invoke("conversation_rename", { id, title }),
   setModel: (id, model) => invoke("conversation_set_model", { id, model }),
+  setInstructions: (id, instructions) => invoke("conversation_set_instructions", { id, instructions }),
   delete: async (id) => void (await invoke("conversation_delete", { id })),
   messages: (id) => invoke("conversation_messages", { id }),
   send: (conversationId, text, attachments) => invoke("chat_send", { conversationId, text, attachments }),
+  edit: (messageId, text) => invoke("chat_edit", { messageId, text }),
   cancel: (messageId) => invoke("chat_cancel", { messageId }),
   retry: (messageId) => invoke("chat_retry", { messageId }),
   onDelta: async (handler) => {

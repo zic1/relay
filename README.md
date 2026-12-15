@@ -44,7 +44,7 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Sandboxed file access** | Every path is checked in Rust against the workspace root, after resolving symlinks. Path traversal, absolute paths and `.git` writes are refused. |
 | **Terminal** | Run tools like `git`, `npm` or `cargo` in the terminal panel (<kbd>Ctrl</kbd>+<kbd>`</kbd>). Output streams live, you can stop a command at any time, and runaway commands time out. Commands run directly in the workspace, without a shell; shells and anything that reaches outside the workspace are blocked. |
 | **Providers and models** | Connect Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama or any OpenAI-compatible endpoint. Test the connection, fetch the model list with what each model can do, add models by hand, correct capabilities, and pick default models for chat, agents and small tasks. API keys go straight to your operating system's credential store and can be replaced or removed, never read back. |
-| **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written, and you can stop one or try it again. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
+| **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written; stop one, regenerate it, or edit an earlier message and ask again. Switch models mid-conversation without losing history, and give each conversation standing instructions. Long conversations are trimmed to fit the model's context window, oldest messages first, and the answer tells you so. Code blocks are highlighted and copyable. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
 | **Agents** | Give a task to an agent (<kbd>Ctrl</kbd>+<kbd>3</kbd>) running on any model you connected that can call tools. It reads the workspace on its own; every file change appears as a diff you apply or reject, and every command it wants to run shows exactly what it is, where it runs and how risky it is (read-only, write, network or destructive). Stop it at any time. The action log lists each request, decision and command result. Powered by [OpenCode](https://github.com/anomalyco/opencode), run and locked down by Relay. |
 | **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Agents with a real session show their live activity; the others are simulated, and the office says which. |
 
@@ -134,6 +134,20 @@ Installers are written to `src-tauri/target/release/bundle/`.
 
 Commands run directly, not through a shell, so pipes (`|`), `&&` and redirection aren't available; put multi-step tasks in a package script instead. In **Settings → Agent command permissions** you choose whether read-only agent commands need your approval and set the default timeout.
 
+### Chat or agent?
+
+**Conversations** are for talking: the model sees your messages, the instructions you set and the files you attach, and nothing else. It has no tools, can't run commands and can't change your workspace.
+
+**Agents** are for doing: an agent explores the workspace on its own and proposes edits and commands, each of which you approve. Use it when you want work done in the project rather than an answer.
+
+### Chatting
+
+1. Open **Conversations**, click **New conversation** and choose a model in the header.
+2. Type a message: <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a line. **Attach files** adds workspace files as context.
+3. **Stop** ends an answer and keeps what arrived. **Regenerate** asks again for the last answer; **Retry** does the same for a failed one.
+4. Hover one of your messages and click **Edit** to change it and ask again from there; the messages after it are removed.
+5. **Instructions** in the header sets text sent with every message as the model's system prompt, such as "answer briefly".
+
 ### Working with an agent
 
 1. Connect a provider and pick a model that can call tools (Providers area).
@@ -182,9 +196,10 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M3** | Providers and models, keychain-backed API keys | ✅ Done |
 | **M4** | Conversations: streaming chat with project context | ✅ Done |
 | **M5** | Agent mode via [OpenCode](https://github.com/anomalyco/opencode), with approvals and an action log | ✅ Done |
-| **M6** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
-| **M7** | Interactive terminal and a full code editor | Planned |
-| **M8** | Settings, usage tracking, installers and auto-update | Planned |
+| **M6** | Real AI conversations: context limits, instructions, edit and regenerate, highlighted code | ✅ Done |
+| **M7** | Change review: Git-aware diffs, accept/reject per file and hunk | Planned |
+| **M8** | Interactive terminal and a full code editor | Planned |
+| **M9** | Settings, usage tracking, installers and auto-update | Planned |
 
 Details per milestone are in [docs/ROADMAP.md](docs/ROADMAP.md).
 

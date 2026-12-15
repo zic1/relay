@@ -12,6 +12,8 @@ export interface Conversation {
   title: string;
   /** The model new answers come from; null until one is chosen. */
   model: ModelRef | null;
+  /** Standing instructions, sent as the model's system prompt; never shown as a message. */
+  instructions: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +48,8 @@ export interface Message {
   stopReason: StopReason | null;
   error: ProviderError | null;
   attachments: AttachmentInfo[];
+  /** For answers: earlier messages left out of the request to fit the model's context window. */
+  contextOmitted?: number;
   createdAt: string;
   /** For an answer still streaming: how many delta events `content` already includes. */
   deltaSeq?: number;
@@ -76,9 +80,12 @@ export interface ConversationService {
   create(workspaceId: WorkspaceId, model: ModelRef | null): Promise<Conversation>;
   rename(id: ConversationId, title: string): Promise<Conversation>;
   setModel(id: ConversationId, model: ModelRef): Promise<Conversation>;
+  setInstructions(id: ConversationId, instructions: string): Promise<Conversation>;
   delete(id: ConversationId): Promise<void>;
   messages(id: ConversationId): Promise<Message[]>;
   send(id: ConversationId, text: string, attachments: WorkspacePath[]): Promise<SendResult>;
+  /** Replaces one of your earlier messages and answers again; the messages after it are removed. */
+  edit(messageId: MessageId, text: string): Promise<SendResult>;
   cancel(messageId: MessageId): Promise<Message>;
   retry(messageId: MessageId): Promise<Message>;
   onDelta(handler: (event: ChatDeltaEvent) => void): Promise<() => void>;

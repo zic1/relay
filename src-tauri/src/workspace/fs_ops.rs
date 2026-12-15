@@ -1,4 +1,4 @@
-﻿//! File operations inside a workspace. Every function takes a [`Scope`] and
+//! File operations inside a workspace. Every function takes a [`Scope`] and
 //! workspace-relative paths; nothing here accepts an absolute path from the caller.
 
 use std::collections::HashSet;
@@ -87,13 +87,17 @@ pub fn list_dir(scope: &Scope, rel: &str) -> Result<Vec<FileEntry>, AppError> {
             path: join_rel(rel, &name),
             ignored: name.eq_ignore_ascii_case(".git") || !visible.contains(&item.path()),
             size_bytes: ft.is_file().then_some(meta.len()),
-            modified_at: meta.modified().ok().map(|t| DateTime::<Utc>::from(t).to_rfc3339()),
+            modified_at: meta
+                .modified()
+                .ok()
+                .map(|t| DateTime::<Utc>::from(t).to_rfc3339()),
             name,
             kind,
         });
     }
     entries.sort_by(|a, b| {
-        (a.kind != "directory", a.name.to_lowercase()).cmp(&(b.kind != "directory", b.name.to_lowercase()))
+        (a.kind != "directory", a.name.to_lowercase())
+            .cmp(&(b.kind != "directory", b.name.to_lowercase()))
     });
     Ok(entries)
 }
@@ -124,7 +128,13 @@ fn content_from_bytes(rel: &str, bytes: Vec<u8>) -> FileContent {
             Err(_) => (None, "binary"),
         }
     };
-    FileContent { path: rel.to_string(), text, encoding, size_bytes, sha256 }
+    FileContent {
+        path: rel.to_string(),
+        text,
+        encoding,
+        size_bytes,
+        sha256,
+    }
 }
 
 pub fn read_file(scope: &Scope, rel: &str) -> Result<FileContent, AppError> {
@@ -158,7 +168,9 @@ pub fn write_file(
     guard_mutation(rel)?;
     let path = scope.resolve(rel)?;
     if path == scope.root() {
-        return Err(AppError::InvalidPath("cannot write to the workspace root".into()));
+        return Err(AppError::InvalidPath(
+            "cannot write to the workspace root".into(),
+        ));
     }
     match (path.symlink_metadata(), expected_sha256) {
         (Ok(meta), _) if meta.is_dir() => {
@@ -167,21 +179,33 @@ pub fn write_file(
         (Ok(_), None) => return Err(AppError::AlreadyExists(rel.to_string())),
         (Ok(_), Some(expected)) => {
             if sha256_file(&path)? != expected {
-                return Err(AppError::Conflict(format!("{rel} changed on disk since it was opened")));
+                return Err(AppError::Conflict(format!(
+                    "{rel} changed on disk since it was opened"
+                )));
             }
         }
         (Err(_), Some(_)) => {
-            return Err(AppError::Conflict(format!("{rel} was deleted since it was opened")));
+            return Err(AppError::Conflict(format!(
+                "{rel} was deleted since it was opened"
+            )));
         }
         (Err(_), None) => {}
     }
 
-    let parent = path.parent().ok_or_else(|| AppError::InvalidPath(rel.to_string()))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| AppError::InvalidPath(rel.to_string()))?;
     if !parent.is_dir() {
         return Err(AppError::NotFound(format!("parent folder of {rel}")));
     }
-    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = parent.join(format!(".{file_name}.relay-{}.tmp", uuid::Uuid::new_v4().simple()));
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = parent.join(format!(
+        ".{file_name}.relay-{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
     fs::write(&tmp, text.as_bytes())?;
     if let Err(err) = fs::rename(&tmp, &path) {
         let _ = fs::remove_file(&tmp);
@@ -202,9 +226,12 @@ pub fn rename(scope: &Scope, from: &str, to: &str) -> Result<(), AppError> {
     guard_mutation(to)?;
     let src = scope.resolve_entry(from)?;
     let dst = scope.resolve_entry(to)?;
-    src.symlink_metadata().map_err(|_| AppError::NotFound(from.to_string()))?;
+    src.symlink_metadata()
+        .map_err(|_| AppError::NotFound(from.to_string()))?;
     // Allow a pure case change on case-insensitive filesystems (a.txt â†’ A.txt).
-    let case_only = src.to_string_lossy().eq_ignore_ascii_case(&dst.to_string_lossy());
+    let case_only = src
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&dst.to_string_lossy());
     if dst.symlink_metadata().is_ok() && !case_only {
         return Err(AppError::AlreadyExists(to.to_string()));
     }
@@ -216,8 +243,10 @@ pub fn rename(scope: &Scope, from: &str, to: &str) -> Result<(), AppError> {
 pub fn delete_to_trash(scope: &Scope, rel: &str) -> Result<(), AppError> {
     guard_mutation(rel)?;
     let path = scope.resolve_entry(rel)?;
-    path.symlink_metadata().map_err(|_| AppError::NotFound(rel.to_string()))?;
-    trash::delete(&path).map_err(|e| AppError::Io(format!("could not move {rel} to the trash: {e}")))
+    path.symlink_metadata()
+        .map_err(|_| AppError::NotFound(rel.to_string()))?;
+    trash::delete(&path)
+        .map_err(|e| AppError::Io(format!("could not move {rel} to the trash: {e}")))
 }
 
 #[cfg(test)]
@@ -239,8 +268,19 @@ mod tests {
     fn lists_with_ignore_flags_and_dirs_first() {
         let (_ws, scope) = setup();
         let entries = list_dir(&scope, "").unwrap();
-        let names: Vec<_> = entries.iter().map(|e| (e.name.as_str(), e.ignored)).collect();
-        assert_eq!(names, vec![(".git", true), ("build", true), ("src", false), (".gitignore", false)]);
+        let names: Vec<_> = entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.ignored))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                (".git", true),
+                ("build", true),
+                ("src", false),
+                (".gitignore", false)
+            ]
+        );
         assert_eq!(list_dir(&scope, "src").unwrap()[0].path, "src/a.txt");
     }
 
@@ -250,23 +290,45 @@ mod tests {
         let original = read_file(&scope, "src/a.txt").unwrap();
         assert_eq!(original.text.as_deref(), Some("hello"));
 
-        assert!(matches!(write_file(&scope, "src/a.txt", "x", None), Err(AppError::AlreadyExists(_))));
-        assert!(matches!(write_file(&scope, "src/a.txt", "x", Some("deadbeef")), Err(AppError::Conflict(_))));
+        assert!(matches!(
+            write_file(&scope, "src/a.txt", "x", None),
+            Err(AppError::AlreadyExists(_))
+        ));
+        assert!(matches!(
+            write_file(&scope, "src/a.txt", "x", Some("deadbeef")),
+            Err(AppError::Conflict(_))
+        ));
 
         let updated = write_file(&scope, "src/a.txt", "world", Some(&original.sha256)).unwrap();
-        assert_eq!(read_file(&scope, "src/a.txt").unwrap().sha256, updated.sha256);
+        assert_eq!(
+            read_file(&scope, "src/a.txt").unwrap().sha256,
+            updated.sha256
+        );
 
         write_file(&scope, "src/new.txt", "new", None).unwrap();
-        let leftovers: Vec<_> = list_dir(&scope, "src").unwrap().into_iter().filter(|e| e.name.ends_with(".tmp")).collect();
+        let leftovers: Vec<_> = list_dir(&scope, "src")
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.name.ends_with(".tmp"))
+            .collect();
         assert!(leftovers.is_empty());
     }
 
     #[test]
     fn refuses_to_touch_git_dir() {
         let (_ws, scope) = setup();
-        assert!(matches!(write_file(&scope, ".git/config", "x", None), Err(AppError::Protected(_))));
-        assert!(matches!(delete_to_trash(&scope, ".git"), Err(AppError::Protected(_))));
-        assert!(matches!(rename(&scope, "src", ".git/src"), Err(AppError::Protected(_))));
+        assert!(matches!(
+            write_file(&scope, ".git/config", "x", None),
+            Err(AppError::Protected(_))
+        ));
+        assert!(matches!(
+            delete_to_trash(&scope, ".git"),
+            Err(AppError::Protected(_))
+        ));
+        assert!(matches!(
+            rename(&scope, "src", ".git/src"),
+            Err(AppError::Protected(_))
+        ));
     }
 
     #[test]
@@ -282,9 +344,15 @@ mod tests {
     fn rename_and_create_dir() {
         let (_ws, scope) = setup();
         create_dir(&scope, "src/sub").unwrap();
-        assert!(matches!(create_dir(&scope, "src/sub"), Err(AppError::AlreadyExists(_))));
+        assert!(matches!(
+            create_dir(&scope, "src/sub"),
+            Err(AppError::AlreadyExists(_))
+        ));
         rename(&scope, "src/a.txt", "src/sub/b.txt").unwrap();
         assert!(read_file(&scope, "src/sub/b.txt").is_ok());
-        assert!(matches!(rename(&scope, "src/missing", "src/x"), Err(AppError::NotFound(_))));
+        assert!(matches!(
+            rename(&scope, "src/missing", "src/x"),
+            Err(AppError::NotFound(_))
+        ));
     }
 }

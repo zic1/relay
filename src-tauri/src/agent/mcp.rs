@@ -27,7 +27,13 @@ pub struct ToolOutput {
 
 /// What a tool call does. Implemented by the agent service; blocks until the call is done.
 pub trait ToolHandler: Send + Sync {
-    fn run_command(&self, session_id: Option<&str>, command: &str, cwd: &str, reason: Option<&str>) -> ToolOutput;
+    fn run_command(
+        &self,
+        session_id: Option<&str>,
+        command: &str,
+        cwd: &str,
+        reason: Option<&str>,
+    ) -> ToolOutput;
 }
 
 pub struct McpServer {
@@ -43,19 +49,21 @@ impl McpServer {
         let token = Arc::new(token);
         {
             let stop = Arc::clone(&stop);
-            std::thread::Builder::new().name("relay-mcp".into()).spawn(move || {
-                for conn in listener.incoming() {
-                    if stop.load(Ordering::SeqCst) {
-                        break;
+            std::thread::Builder::new()
+                .name("relay-mcp".into())
+                .spawn(move || {
+                    for conn in listener.incoming() {
+                        if stop.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        let Ok(conn) = conn else { continue };
+                        let token = Arc::clone(&token);
+                        let handler = Arc::clone(&handler);
+                        let _ = std::thread::Builder::new()
+                            .name("relay-mcp-conn".into())
+                            .spawn(move || serve_connection(conn, &token, handler.as_ref()));
                     }
-                    let Ok(conn) = conn else { continue };
-                    let token = Arc::clone(&token);
-                    let handler = Arc::clone(&handler);
-                    let _ = std::thread::Builder::new()
-                        .name("relay-mcp-conn".into())
-                        .spawn(move || serve_connection(conn, &token, handler.as_ref()));
-                }
-            })?;
+                })?;
         }
         Ok(Self { port, stop })
     }
@@ -69,7 +77,10 @@ impl Drop for McpServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         // Wake the accept loop so it sees the flag.
-        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_millis(200));
+        let _ = TcpStream::connect_timeout(
+            &([127, 0, 0, 1], self.port).into(),
+            Duration::from_millis(200),
+        );
     }
 }
 
@@ -101,7 +112,13 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
         if header.is_empty() {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).ok()?;
-            return Some(Request { method, path, authorization, close, body });
+            return Some(Request {
+                method,
+                path,
+                authorization,
+                close,
+                body,
+            });
         }
         let (name, value) = header.split_once(':')?;
         let value = value.trim();
@@ -124,20 +141,32 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
 
 fn respond(stream: &mut TcpStream, status: &str, body: Option<&Value>) -> std::io::Result<()> {
     let body = body.map(|b| b.to_string()).unwrap_or_default();
-    let content_type = if body.is_empty() { "" } else { "Content-Type: application/json\r\n" };
-    write!(stream, "HTTP/1.1 {status}\r\n{content_type}Content-Length: {}\r\n\r\n{body}", body.len())?;
+    let content_type = if body.is_empty() {
+        ""
+    } else {
+        "Content-Type: application/json\r\n"
+    };
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\n{content_type}Content-Length: {}\r\n\r\n{body}",
+        body.len()
+    )?;
     stream.flush()
 }
 
 /// Constant-time comparison, so the token can't be guessed byte by byte from timings.
 fn token_matches(header: Option<&str>, token: &str) -> bool {
-    let Some(given) = header.and_then(|h| h.strip_prefix("Bearer ")) else { return false };
+    let Some(given) = header.and_then(|h| h.strip_prefix("Bearer ")) else {
+        return false;
+    };
     let (a, b) = (given.as_bytes(), token.as_bytes());
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn serve_connection(stream: TcpStream, token: &str, handler: &dyn ToolHandler) {
-    let Ok(mut writer) = stream.try_clone() else { return };
+    let Ok(mut writer) = stream.try_clone() else {
+        return;
+    };
     let mut reader = BufReader::new(stream);
     while let Some(req) = read_request(&mut reader) {
         let ok = if !token_matches(req.authorization.as_deref(), token) {
@@ -153,7 +182,11 @@ fn serve_connection(stream: TcpStream, token: &str, handler: &dyn ToolHandler) {
                     Some(reply) => respond(&mut writer, "200 OK", Some(&reply)),
                     None => respond(&mut writer, "202 Accepted", None),
                 },
-                Err(_) => respond(&mut writer, "400 Bad Request", Some(&rpc_error(Value::Null, -32700, "Parse error"))),
+                Err(_) => respond(
+                    &mut writer,
+                    "400 Bad Request",
+                    Some(&rpc_error(Value::Null, -32700, "Parse error")),
+                ),
             }
         };
         if ok.is_err() || req.close {
@@ -176,10 +209,10 @@ pub fn tool_definitions() -> Value {
         "name": RUN_COMMAND_TOOL,
         "title": "Run a command",
         "description": "Run one program in the workspace, for example `npm test`, `cargo build` or `git status`. \
-The user sees the exact command and approves it in Relay before it runs (commands that only read may run \
-without asking, if the user allows that). This is not a shell: pass a single program and its arguments. \
-Pipes, redirection, `&&`, `;`, environment assignments and shell programs are not supported. Run steps one \
-at a time, or use a script from the project. Returns the exit code and the output.",
+    The user sees the exact command and approves it in Relay before it runs (commands that only read may run \
+    without asking, if the user allows that). This is not a shell: pass a single program and its arguments. \
+    Pipes, redirection, `&&`, `;`, environment assignments and shell programs are not supported. Run steps one \
+    at a time, or use a script from the project. Returns the exit code and the output.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -196,7 +229,10 @@ at a time, or use a script from the project. Returns the exit code and the outpu
 /// Handles one JSON-RPC message. `None` for notifications (no reply expected).
 fn handle(msg: &Value, handler: &dyn ToolHandler) -> Option<Value> {
     let id = msg.get("id").cloned()?;
-    let method = msg.get("method").and_then(Value::as_str).unwrap_or_default();
+    let method = msg
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     Some(match method {
         "initialize" => rpc_result(
             id,
@@ -211,17 +247,26 @@ fn handle(msg: &Value, handler: &dyn ToolHandler) -> Option<Value> {
         "tools/list" => rpc_result(id, json!({ "tools": tool_definitions() })),
         "tools/call" => {
             let params = msg.get("params").cloned().unwrap_or(Value::Null);
-            let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
+            let name = params
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if name != RUN_COMMAND_TOOL {
                 return Some(rpc_error(id, -32602, &format!("Unknown tool: {name}")));
             }
             let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-            let Some(command) = args.get("command").and_then(Value::as_str).filter(|c| !c.trim().is_empty()) else {
+            let Some(command) = args
+                .get("command")
+                .and_then(Value::as_str)
+                .filter(|c| !c.trim().is_empty())
+            else {
                 return Some(rpc_result(id, tool_result("`command` is required.", true)));
             };
             let cwd = args.get("cwd").and_then(Value::as_str).unwrap_or("");
             let reason = args.get("reason").and_then(Value::as_str);
-            let session = params.pointer("/_meta/ai.opencode~1sessionID").and_then(Value::as_str);
+            let session = params
+                .pointer("/_meta/ai.opencode~1sessionID")
+                .and_then(Value::as_str);
             let out = handler.run_command(session, command, cwd, reason);
             rpc_result(id, tool_result(&out.text, out.is_error))
         }
@@ -242,9 +287,22 @@ mod tests {
     struct Recorder(Mutex<Vec<(Option<String>, String, String)>>);
 
     impl ToolHandler for Recorder {
-        fn run_command(&self, session_id: Option<&str>, command: &str, cwd: &str, _reason: Option<&str>) -> ToolOutput {
-            self.0.lock().unwrap().push((session_id.map(str::to_string), command.to_string(), cwd.to_string()));
-            ToolOutput { text: format!("ran {command}"), is_error: false }
+        fn run_command(
+            &self,
+            session_id: Option<&str>,
+            command: &str,
+            cwd: &str,
+            _reason: Option<&str>,
+        ) -> ToolOutput {
+            self.0.lock().unwrap().push((
+                session_id.map(str::to_string),
+                command.to_string(),
+                cwd.to_string(),
+            ));
+            ToolOutput {
+                text: format!("ran {command}"),
+                is_error: false,
+            }
         }
     }
 
@@ -268,19 +326,35 @@ mod tests {
         let server = McpServer::start("secret-token".into(), rec.clone()).unwrap();
         let port = server.port;
 
-        let (status, _) = post(port, "wrong", r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+        let (status, _) = post(
+            port,
+            "wrong",
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        );
         assert!(status.contains("401"), "{status}");
         assert!(rec.0.lock().unwrap().is_empty());
 
-        let (status, body) = post(port, "secret-token", r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#);
+        let (status, body) = post(
+            port,
+            "secret-token",
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#,
+        );
         assert!(status.contains("200"));
         let v: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(v["result"]["protocolVersion"], "2025-11-25");
 
-        let (status, _) = post(port, "secret-token", r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+        let (status, _) = post(
+            port,
+            "secret-token",
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        );
         assert!(status.contains("202"));
 
-        let (_, body) = post(port, "secret-token", r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+        let (_, body) = post(
+            port,
+            "secret-token",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        );
         let v: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(v["result"]["tools"][0]["name"], "run_command");
 
@@ -289,9 +363,16 @@ mod tests {
         let v: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(v["result"]["content"][0]["text"], "ran git status");
         assert_eq!(v["result"]["isError"], false);
-        assert_eq!(rec.0.lock().unwrap()[0], (Some("ses_1".into()), "git status".into(), "src".into()));
+        assert_eq!(
+            rec.0.lock().unwrap()[0],
+            (Some("ses_1".into()), "git status".into(), "src".into())
+        );
 
-        let (_, body) = post(port, "secret-token", r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"other","arguments":{}}}"#);
+        let (_, body) = post(
+            port,
+            "secret-token",
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"other","arguments":{}}}"#,
+        );
         assert!(body.contains("Unknown tool"));
     }
 

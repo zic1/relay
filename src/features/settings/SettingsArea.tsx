@@ -5,9 +5,9 @@ import { DefaultModels } from "@/features/providers/DefaultModels";
 import { CommandPermissions } from "./CommandPermissions";
 
 const SECTIONS: { title: string; milestone: string; summary: string }[] = [
-  { title: "Appearance", milestone: "M8", summary: "Theme, density, fonts" },
-  { title: "Storage", milestone: "M8", summary: "Database location, history retention" },
-  { title: "Usage", milestone: "M8", summary: "Tokens and estimated cost per provider" },
+  { title: "Appearance", milestone: "M9", summary: "Theme, density, fonts" },
+  { title: "Storage", milestone: "M9", summary: "Database location, history retention" },
+  { title: "Usage", milestone: "M9", summary: "Tokens and estimated cost per provider" },
 ];
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {

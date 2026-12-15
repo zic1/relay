@@ -2,6 +2,7 @@
 //! the conversation's model, and files attached explicitly from the workspace.
 
 pub mod attachments;
+pub mod context;
 pub mod service;
 pub mod store;
 pub mod types;

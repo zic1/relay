@@ -15,7 +15,10 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<AgentSession> {
         id: row.get(0)?,
         workspace_id: row.get(1)?,
         title: row.get(2)?,
-        model: ModelRef { provider_id: row.get(3)?, model_id: row.get(4)? },
+        model: ModelRef {
+            provider_id: row.get(3)?,
+            model_id: row.get(4)?,
+        },
         busy: false,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
@@ -25,7 +28,15 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<AgentSession> {
 pub fn insert_session(conn: &Connection, s: &AgentSession) -> Result<(), AppError> {
     conn.execute(
         &format!("INSERT INTO agent_sessions ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"),
-        params![s.id, s.workspace_id, s.title, s.model.provider_id, s.model.model_id, s.created_at, s.updated_at],
+        params![
+            s.id,
+            s.workspace_id,
+            s.title,
+            s.model.provider_id,
+            s.model.model_id,
+            s.created_at,
+            s.updated_at
+        ],
     )?;
     Ok(())
 }
@@ -39,18 +50,28 @@ pub fn list_sessions(conn: &Connection, workspace_id: &str) -> Result<Vec<AgentS
 }
 
 pub fn get_session(conn: &Connection, id: &str) -> Result<AgentSession, AppError> {
-    conn.query_row(&format!("SELECT {COLUMNS} FROM agent_sessions WHERE id = ?1"), [id], from_row)
-        .optional()?
-        .ok_or_else(|| AppError::NotFound(format!("agent session {id}")))
+    conn.query_row(
+        &format!("SELECT {COLUMNS} FROM agent_sessions WHERE id = ?1"),
+        [id],
+        from_row,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("agent session {id}")))
 }
 
 pub fn touch(conn: &Connection, id: &str, now: &str) -> Result<(), AppError> {
-    conn.execute("UPDATE agent_sessions SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
+    conn.execute(
+        "UPDATE agent_sessions SET updated_at = ?2 WHERE id = ?1",
+        params![id, now],
+    )?;
     Ok(())
 }
 
 pub fn set_title(conn: &Connection, id: &str, title: &str) -> Result<(), AppError> {
-    conn.execute("UPDATE agent_sessions SET title = ?2 WHERE id = ?1", params![id, title])?;
+    conn.execute(
+        "UPDATE agent_sessions SET title = ?2 WHERE id = ?1",
+        params![id, title],
+    )?;
     Ok(())
 }
 
@@ -68,7 +89,11 @@ pub fn delete_session(conn: &Connection, id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-pub fn insert_action(conn: &Connection, a: &AgentAction, workspace_id: &str) -> Result<(), AppError> {
+pub fn insert_action(
+    conn: &Connection,
+    a: &AgentAction,
+    workspace_id: &str,
+) -> Result<(), AppError> {
     conn.execute(
         "INSERT INTO agent_actions (id, session_id, workspace_id, kind, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![a.id, a.session_id, workspace_id, a.kind, a.detail, a.at],
@@ -80,7 +105,13 @@ pub fn list_actions(conn: &Connection, session_id: &str) -> Result<Vec<AgentActi
     let mut stmt =
         conn.prepare("SELECT id, session_id, kind, detail, at FROM agent_actions WHERE session_id = ?1 ORDER BY at, rowid")?;
     let rows = stmt.query_map([session_id], |r| {
-        Ok(AgentAction { id: r.get(0)?, session_id: r.get(1)?, kind: r.get(2)?, detail: r.get(3)?, at: r.get(4)? })
+        Ok(AgentAction {
+            id: r.get(0)?,
+            session_id: r.get(1)?,
+            kind: r.get(2)?,
+            detail: r.get(3)?,
+            at: r.get(4)?,
+        })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -96,24 +127,44 @@ mod tests {
             id: "ses_1".into(),
             workspace_id: "ws".into(),
             title: "New session".into(),
-            model: ModelRef { provider_id: "p".into(), model_id: "m".into() },
+            model: ModelRef {
+                provider_id: "p".into(),
+                model_id: "m".into(),
+            },
             busy: false,
             created_at: "2026-12-15T10:00:00Z".into(),
             updated_at: "2026-12-15T10:00:00Z".into(),
         };
         insert_session(&conn, &s).unwrap();
         set_title(&conn, "ses_1", "Fix the tests").unwrap();
-        set_model(&conn, "ses_1", &ModelRef { provider_id: "p".into(), model_id: "m2".into() }).unwrap();
+        set_model(
+            &conn,
+            "ses_1",
+            &ModelRef {
+                provider_id: "p".into(),
+                model_id: "m2".into(),
+            },
+        )
+        .unwrap();
         let got = get_session(&conn, "ses_1").unwrap();
         assert_eq!(got.title, "Fix the tests");
         assert_eq!(got.model.model_id, "m2");
         assert_eq!(list_sessions(&conn, "ws").unwrap().len(), 1);
 
-        let a = AgentAction { id: "a1".into(), session_id: "ses_1".into(), kind: "permission-granted".into(), detail: "Edit src/a.rs".into(), at: "2026-12-15T10:01:00Z".into() };
+        let a = AgentAction {
+            id: "a1".into(),
+            session_id: "ses_1".into(),
+            kind: "permission-granted".into(),
+            detail: "Edit src/a.rs".into(),
+            at: "2026-12-15T10:01:00Z".into(),
+        };
         insert_action(&conn, &a, "ws").unwrap();
         delete_session(&conn, "ses_1").unwrap();
         assert!(get_session(&conn, "ses_1").is_err());
         // The record outlives the session.
-        assert_eq!(list_actions(&conn, "ses_1").unwrap()[0].detail, "Edit src/a.rs");
+        assert_eq!(
+            list_actions(&conn, "ses_1").unwrap()[0].detail,
+            "Edit src/a.rs"
+        );
     }
 }

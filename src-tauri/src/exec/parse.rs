@@ -21,7 +21,10 @@ impl ParsedCommand {
 
     /// Display form with minimal quoting, for the UI and the audit log.
     pub fn display(&self) -> String {
-        self.argv().map(quote_for_display).collect::<Vec<_>>().join(" ")
+        self.argv()
+            .map(quote_for_display)
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -83,7 +86,10 @@ pub fn parse(line: &str) -> Result<ParsedCommand, AppError> {
             '$' if matches!(chars.peek(), Some('(') | Some('{')) => {
                 return Err(unsupported("Shell substitution ($(…), ${…})"));
             }
-            '$' if chars.peek().is_some_and(|n| n.is_ascii_alphabetic() || *n == '_') => {
+            '$' if chars
+                .peek()
+                .is_some_and(|n| n.is_ascii_alphabetic() || *n == '_') =>
+            {
                 return Err(unsupported("Variable expansion ($NAME)"));
             }
             other => {
@@ -97,14 +103,21 @@ pub fn parse(line: &str) -> Result<ParsedCommand, AppError> {
     }
 
     let mut iter = tokens.into_iter();
-    let program = iter.next().ok_or_else(|| AppError::InvalidCommand("enter a command".into()))?;
+    let program = iter
+        .next()
+        .ok_or_else(|| AppError::InvalidCommand("enter a command".into()))?;
     if program.contains('=') && !program.starts_with('=') {
-        return Err(unsupported("Setting environment variables inline (NAME=value)"));
+        return Err(unsupported(
+            "Setting environment variables inline (NAME=value)",
+        ));
     }
     if program.is_empty() {
         return Err(AppError::InvalidCommand("the program name is empty".into()));
     }
-    Ok(ParsedCommand { program, args: iter.collect() })
+    Ok(ParsedCommand {
+        program,
+        args: iter.collect(),
+    })
 }
 
 #[cfg(test)]
@@ -120,8 +133,14 @@ mod tests {
     fn splits_and_quotes() {
         assert_eq!(argv("git status"), ["git", "status"]);
         assert_eq!(argv("  git   log  --oneline "), ["git", "log", "--oneline"]);
-        assert_eq!(argv(r#"git commit -m "fix: a \"quoted\" bug""#), ["git", "commit", "-m", r#"fix: a "quoted" bug"#]);
-        assert_eq!(argv("echo 'single $HOME | literal'"), ["echo", "single $HOME | literal"]);
+        assert_eq!(
+            argv(r#"git commit -m "fix: a \"quoted\" bug""#),
+            ["git", "commit", "-m", r#"fix: a "quoted" bug"#]
+        );
+        assert_eq!(
+            argv("echo 'single $HOME | literal'"),
+            ["echo", "single $HOME | literal"]
+        );
         assert_eq!(argv(r"type src\main.rs"), ["type", r"src\main.rs"]);
         assert_eq!(argv(r#"x "" y"#), ["x", "", "y"]);
         assert_eq!(argv(r#"a"b c"d"#), ["ab cd"]);
@@ -142,7 +161,10 @@ mod tests {
             "FOO=bar npm test",
             "server &",
         ] {
-            assert!(matches!(parse(bad), Err(AppError::InvalidCommand(_))), "accepted {bad}");
+            assert!(
+                matches!(parse(bad), Err(AppError::InvalidCommand(_))),
+                "accepted {bad}"
+            );
         }
     }
 

@@ -37,13 +37,41 @@ const TOKEN_PREFIXES: &[(&str, usize)] = &[
 ];
 
 const SECRET_WORDS: &[&str] = &[
-    "KEY", "APIKEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASS", "PWD", "AUTH", "AUTHORIZATION",
-    "CREDENTIAL", "CREDENTIALS", "PRIVATE", "COOKIE", "SESSION", "SIGNATURE",
+    "KEY",
+    "APIKEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "PASS",
+    "PWD",
+    "AUTH",
+    "AUTHORIZATION",
+    "CREDENTIAL",
+    "CREDENTIALS",
+    "PRIVATE",
+    "COOKIE",
+    "SESSION",
+    "SIGNATURE",
 ];
 
 const SECRET_FLAGS: &[&str] = &[
-    "--token", "--password", "--passwd", "--pass", "--secret", "--api-key", "--apikey", "--auth", "--auth-token",
-    "--access-token", "--client-secret", "--private-key", "--key", "--otp", "--npm-token", "--registry-token",
+    "--token",
+    "--password",
+    "--passwd",
+    "--pass",
+    "--secret",
+    "--api-key",
+    "--apikey",
+    "--auth",
+    "--auth-token",
+    "--access-token",
+    "--client-secret",
+    "--private-key",
+    "--key",
+    "--otp",
+    "--npm-token",
+    "--registry-token",
 ];
 
 fn is_token_char(c: char) -> bool {
@@ -74,7 +102,9 @@ pub fn is_secret_name(name: &str) -> bool {
         words.push(current);
     }
     words.iter().any(|w| SECRET_WORDS.contains(&w.as_str()))
-        || words.last().is_some_and(|w| w.ends_with("KEY") || w.ends_with("TOKEN") || w.ends_with("SECRET"))
+        || words
+            .last()
+            .is_some_and(|w| w.ends_with("KEY") || w.ends_with("TOKEN") || w.ends_with("SECRET"))
 }
 
 /// Redacts secrets in free text (command output, a command line).
@@ -97,7 +127,9 @@ pub fn redact_args(args: &[String]) -> Vec<String> {
         }
         let lower = arg.to_ascii_lowercase();
         if let Some((flag, _)) = lower.split_once('=') {
-            if flag.starts_with('-') && (SECRET_FLAGS.contains(&flag) || is_secret_name(flag.trim_start_matches('-'))) {
+            if flag.starts_with('-')
+                && (SECRET_FLAGS.contains(&flag) || is_secret_name(flag.trim_start_matches('-')))
+            {
                 let keep = &arg[..flag.len() + 1];
                 out.push(format!("{keep}{MASK}"));
                 continue;
@@ -111,7 +143,12 @@ pub fn redact_args(args: &[String]) -> Vec<String> {
             continue;
         }
         // mysql/psql style: -pSECRET (but not "-p" alone, which commonly means port/path)
-        if arg.starts_with("-p") && !arg.starts_with("--") && arg.len() > 2 && !arg[2..].starts_with('=') && !arg[2..].chars().all(|c| c.is_ascii_digit()) {
+        if arg.starts_with("-p")
+            && !arg.starts_with("--")
+            && arg.len() > 2
+            && !arg[2..].starts_with('=')
+            && !arg[2..].chars().all(|c| c.is_ascii_digit())
+        {
             out.push(format!("-p{MASK}"));
             continue;
         }
@@ -130,7 +167,10 @@ fn redact_token_prefixes(input: &str) -> String {
             for (prefix, min_rest) in TOKEN_PREFIXES {
                 if input[i..].starts_with(prefix) {
                     let rest_start = i + prefix.len();
-                    let rest_len = input[rest_start..].chars().take_while(|c| is_token_char(*c)).count();
+                    let rest_len = input[rest_start..]
+                        .chars()
+                        .take_while(|c| is_token_char(*c))
+                        .count();
                     if rest_len >= *min_rest {
                         out.push_str(prefix);
                         out.push_str(MASK);
@@ -156,7 +196,11 @@ fn redact_url_credentials(input: &str) -> String {
     while let Some(pos) = rest.find("://") {
         let (head, tail) = rest.split_at(pos + 3);
         out.push_str(head);
-        let authority_end = tail.find(|c: char| c == '/' || c == '?' || c == '#' || c.is_whitespace() || c == '"' || c == '\'').unwrap_or(tail.len());
+        let authority_end = tail
+            .find(|c: char| {
+                c == '/' || c == '?' || c == '#' || c.is_whitespace() || c == '"' || c == '\''
+            })
+            .unwrap_or(tail.len());
         let authority = &tail[..authority_end];
         match authority.rfind('@') {
             Some(at) => {
@@ -183,7 +227,10 @@ fn redact_auth_schemes(input: &str) -> String {
         let mut search_from = 0;
         while let Some(rel) = out[search_from..].find(scheme) {
             let start = search_from + rel + scheme.len();
-            let len = out[start..].chars().take_while(|c| is_token_char(*c) || matches!(c, '.' | '=' | '+' | '/')).count();
+            let len = out[start..]
+                .chars()
+                .take_while(|c| is_token_char(*c) || matches!(c, '.' | '=' | '+' | '/'))
+                .count();
             if len >= 8 {
                 out.replace_range(start..start + len, MASK);
                 search_from = start + MASK.len();
@@ -212,18 +259,26 @@ fn redact_assignments(input: &str) -> String {
             let name_start = input[..name_end]
                 .char_indices()
                 .rev()
-                .take_while(|(_, ch)| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-' || *ch == '.')
+                .take_while(|(_, ch)| {
+                    ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '-' || *ch == '.'
+                })
                 .last()
                 .map(|(i, _)| i)
                 .unwrap_or(name_end);
             let name = &input[name_start..name_end];
-            if !name.is_empty() && is_secret_name(name) && !(c == ':' && input[pos..].starts_with("://")) {
+            if !name.is_empty()
+                && is_secret_name(name)
+                && !(c == ':' && input[pos..].starts_with("://"))
+            {
                 // Value: skip spaces and an opening quote, then take until whitespace/quote/separator.
                 let mut v = pos + c.len_utf8();
                 while input[v..].starts_with(' ') {
                     v += 1;
                 }
-                let quote = input[v..].chars().next().filter(|q| *q == '"' || *q == '\'');
+                let quote = input[v..]
+                    .chars()
+                    .next()
+                    .filter(|q| *q == '"' || *q == '\'');
                 if let Some(q) = quote {
                     v += 1;
                     let end = input[v..].find(q).map(|e| v + e).unwrap_or(input.len());
@@ -239,11 +294,15 @@ fn redact_assignments(input: &str) -> String {
                         .find(|s| input[v..].starts_with(**s))
                         .map(|s| s.len())
                         .unwrap_or(0);
-                    let len: usize = scheme_len + input[v + scheme_len..]
-                        .chars()
-                        .take_while(|ch| !ch.is_whitespace() && !matches!(ch, ',' | ';' | '&' | '"' | '\'' | '}' | ')'))
-                        .map(char::len_utf8)
-                        .sum::<usize>();
+                    let len: usize = scheme_len
+                        + input[v + scheme_len..]
+                            .chars()
+                            .take_while(|ch| {
+                                !ch.is_whitespace()
+                                    && !matches!(ch, ',' | ';' | '&' | '"' | '\'' | '}' | ')')
+                            })
+                            .map(char::len_utf8)
+                            .sum::<usize>();
                     if len > 0 {
                         out.push_str(&input[copied_to..v]);
                         out.push_str(MASK);
@@ -269,11 +328,15 @@ mod tests {
 
     #[test]
     fn token_prefixes() {
-        let t = "key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA and ghp_0123456789abcdefghijABCDEFGHIJ end";
+        let t =
+            "key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA and ghp_0123456789abcdefghijABCDEFGHIJ end";
         let r = redact_text(t);
         assert!(!r.contains("AAAAAAAAAAAAAAAA"), "{r}");
         assert!(!r.contains("0123456789abcdef"), "{r}");
-        assert!(r.starts_with("key sk-ant-[REDACTED] and ghp_[REDACTED] end"), "{r}");
+        assert!(
+            r.starts_with("key sk-ant-[REDACTED] and ghp_[REDACTED] end"),
+            "{r}"
+        );
         assert_eq!(redact_text("AKIAIOSFODNN7EXAMPLE"), "AKIA[REDACTED]");
     }
 
@@ -294,42 +357,101 @@ mod tests {
 
     #[test]
     fn env_style_assignments() {
-        assert_eq!(redact_text("OPENAI_API_KEY=abc123"), "OPENAI_API_KEY=[REDACTED]");
-        assert_eq!(redact_text("DB_PASSWORD: hunter2 next"), "DB_PASSWORD: [REDACTED] next");
-        assert_eq!(redact_text(r#"{"clientSecret": "s3cr3t", "id": 1}"#), r#"{"clientSecret": "[REDACTED]", "id": 1}"#);
-        assert_eq!(redact_text("export GITHUB_TOKEN='x y z'"), "export GITHUB_TOKEN='[REDACTED]'");
+        assert_eq!(
+            redact_text("OPENAI_API_KEY=abc123"),
+            "OPENAI_API_KEY=[REDACTED]"
+        );
+        assert_eq!(
+            redact_text("DB_PASSWORD: hunter2 next"),
+            "DB_PASSWORD: [REDACTED] next"
+        );
+        assert_eq!(
+            redact_text(r#"{"clientSecret": "s3cr3t", "id": 1}"#),
+            r#"{"clientSecret": "[REDACTED]", "id": 1}"#
+        );
+        assert_eq!(
+            redact_text("export GITHUB_TOKEN='x y z'"),
+            "export GITHUB_TOKEN='[REDACTED]'"
+        );
         assert_eq!(redact_text("A=1 SECRET=2 B=3"), "A=1 SECRET=[REDACTED] B=3");
     }
 
     #[test]
     fn url_credentials_and_bearer() {
-        assert_eq!(redact_text("git clone https://bob:pa55@host/repo"), "git clone https://bob:[REDACTED]@host/repo");
+        assert_eq!(
+            redact_text("git clone https://bob:pa55@host/repo"),
+            "git clone https://bob:[REDACTED]@host/repo"
+        );
         assert_eq!(
             redact_text("https://ghp_abcdefghijklmnopqrstuvwxyz0123@github.com/a/b"),
             "https://[REDACTED]@github.com/a/b"
         );
-        assert_eq!(redact_text("Authorization: Bearer abc.def.ghi123"), "Authorization: [REDACTED]");
-        assert_eq!(redact_text("curl -H \"x: Bearer abcdefgh12345\""), "curl -H \"x: Bearer [REDACTED]\"");
+        assert_eq!(
+            redact_text("Authorization: Bearer abc.def.ghi123"),
+            "Authorization: [REDACTED]"
+        );
+        assert_eq!(
+            redact_text("curl -H \"x: Bearer abcdefgh12345\""),
+            "curl -H \"x: Bearer [REDACTED]\""
+        );
     }
 
     #[test]
     fn argv_flags() {
-        let args: Vec<String> = ["login", "--token", "abc", "--password=pw", "-psecret", "-p", "8080", "--verbose", "--api-key", "k"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let args: Vec<String> = [
+            "login",
+            "--token",
+            "abc",
+            "--password=pw",
+            "-psecret",
+            "-p",
+            "8080",
+            "--verbose",
+            "--api-key",
+            "k",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         assert_eq!(
             redact_args(&args),
-            ["login", "--token", MASK, "--password=[REDACTED]", "-p[REDACTED]", "-p", "8080", "--verbose", "--api-key", MASK]
+            [
+                "login",
+                "--token",
+                MASK,
+                "--password=[REDACTED]",
+                "-p[REDACTED]",
+                "-p",
+                "8080",
+                "--verbose",
+                "--api-key",
+                MASK
+            ]
         );
     }
 
     #[test]
     fn secret_names() {
-        for n in ["OPENAI_API_KEY", "apiKey", "clientSecret", "DB_PASSWORD", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "password"] {
+        for n in [
+            "OPENAI_API_KEY",
+            "apiKey",
+            "clientSecret",
+            "DB_PASSWORD",
+            "GITHUB_TOKEN",
+            "AWS_SECRET_ACCESS_KEY",
+            "password",
+        ] {
             assert!(is_secret_name(n), "{n}");
         }
-        for n in ["PATH", "HOME", "keyboard", "MONKEY_BUSINESS_X", "TOKENIZER_MODE", "id", "name"] {
+        for n in [
+            "PATH",
+            "HOME",
+            "keyboard",
+            "MONKEY_BUSINESS_X",
+            "TOKENIZER_MODE",
+            "id",
+            "name",
+        ] {
             assert!(!is_secret_name(n), "{n}");
         }
     }

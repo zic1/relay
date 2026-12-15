@@ -11,7 +11,16 @@ const OPENAI_CHAT_FAMILIES: &[&str] = &["gpt-4o", "gpt-4.1", "gpt-5"];
 /// OpenAI reasoning models with the same surface.
 const OPENAI_REASONING_FAMILIES: &[&str] = &["o3", "o4-mini"];
 /// Variants of those families that are not general chat models.
-const NOT_CHAT: &[&str] = &["audio", "realtime", "transcribe", "tts", "image", "embedding", "search", "moderation"];
+const NOT_CHAT: &[&str] = &[
+    "audio",
+    "realtime",
+    "transcribe",
+    "tts",
+    "image",
+    "embedding",
+    "search",
+    "moderation",
+];
 
 fn tool_chat(vision: bool, reasoning: bool) -> ModelCapabilities {
     ModelCapabilities {
@@ -71,8 +80,13 @@ pub fn builtin(protocol: Protocol, model_id: &str) -> Option<ModelCapabilities> 
             }
             None
         }
-        Protocol::Gemini if id.starts_with("gemini-") && !NOT_CHAT.iter().any(|w| id.contains(w)) => {
-            Some(ModelCapabilities { parallel_tool_calls: true, ..tool_chat(true, false) })
+        Protocol::Gemini
+            if id.starts_with("gemini-") && !NOT_CHAT.iter().any(|w| id.contains(w)) =>
+        {
+            Some(ModelCapabilities {
+                parallel_tool_calls: true,
+                ..tool_chat(true, false)
+            })
         }
         _ => None,
     }
@@ -86,19 +100,51 @@ mod tests {
     fn knows_common_families() {
         let gpt = builtin(Protocol::OpenaiCompatible, "gpt-4o-mini").unwrap();
         assert!(gpt.tool_calling && gpt.vision && !gpt.reasoning);
-        assert!(builtin(Protocol::OpenaiCompatible, "o4-mini").unwrap().reasoning);
-        assert!(builtin(Protocol::OpenaiCompatible, "deepseek-chat").unwrap().tool_calling);
-        assert!(!builtin(Protocol::OpenaiCompatible, "deepseek-reasoner").unwrap().tool_calling);
-        assert!(builtin(Protocol::Gemini, "gemini-2.5-flash").unwrap().tool_calling);
-        assert!(builtin(Protocol::Anthropic, "claude-opus-5-5").unwrap().tool_calling);
+        assert!(
+            builtin(Protocol::OpenaiCompatible, "o4-mini")
+                .unwrap()
+                .reasoning
+        );
+        assert!(
+            builtin(Protocol::OpenaiCompatible, "deepseek-chat")
+                .unwrap()
+                .tool_calling
+        );
+        assert!(
+            !builtin(Protocol::OpenaiCompatible, "deepseek-reasoner")
+                .unwrap()
+                .tool_calling
+        );
+        assert!(
+            builtin(Protocol::Gemini, "gemini-2.5-flash")
+                .unwrap()
+                .tool_calling
+        );
+        assert!(
+            builtin(Protocol::Anthropic, "claude-opus-5-5")
+                .unwrap()
+                .tool_calling
+        );
     }
 
     #[test]
     fn leaves_the_rest_unknown() {
-        assert_eq!(builtin(Protocol::OpenaiCompatible, "gpt-4o-audio-preview"), None);
-        assert_eq!(builtin(Protocol::OpenaiCompatible, "gpt-4o-realtime-preview"), None);
-        assert_eq!(builtin(Protocol::OpenaiCompatible, "text-embedding-3-large"), None);
-        assert_eq!(builtin(Protocol::OpenaiCompatible, "gpt-40-something"), None);
+        assert_eq!(
+            builtin(Protocol::OpenaiCompatible, "gpt-4o-audio-preview"),
+            None
+        );
+        assert_eq!(
+            builtin(Protocol::OpenaiCompatible, "gpt-4o-realtime-preview"),
+            None
+        );
+        assert_eq!(
+            builtin(Protocol::OpenaiCompatible, "text-embedding-3-large"),
+            None
+        );
+        assert_eq!(
+            builtin(Protocol::OpenaiCompatible, "gpt-40-something"),
+            None
+        );
         assert_eq!(builtin(Protocol::OpenaiCompatible, "llama-3.1-8b"), None);
         assert_eq!(builtin(Protocol::Gemini, "gemini-embedding-001"), None);
         assert_eq!(builtin(Protocol::Ollama, "llama3.1:8b"), None);

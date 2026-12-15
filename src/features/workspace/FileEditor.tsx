@@ -27,7 +27,7 @@ interface FileEditorProps {
 /**
  * Plain-text editor with conflict-safe saving. Every save sends the hash that was read;
  * Rust refuses the write if the file changed on disk in the meantime.
- * (A code editor with highlighting replaces the textarea in M6.)
+ * (A code editor with highlighting replaces the textarea in M8.)
  */
 export function FileEditor({ workspaceId, path, onDirtyChange, saveRef }: FileEditorProps) {
   const [load, setLoad] = useState<LoadState>({ status: "loading" });

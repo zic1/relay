@@ -17,7 +17,9 @@ pub fn read(scope: &Scope, paths: &[String]) -> Result<Vec<AttachmentInput>, App
     let mut seen = HashSet::new();
     let paths: Vec<&String> = paths.iter().filter(|p| seen.insert(p.as_str())).collect();
     if paths.len() > MAX_FILES {
-        return Err(AppError::InvalidInput(format!("You can attach at most {MAX_FILES} files to one message.")));
+        return Err(AppError::InvalidInput(format!(
+            "You can attach at most {MAX_FILES} files to one message."
+        )));
     }
     let mut total = 0;
     let mut out = Vec::with_capacity(paths.len());
@@ -31,7 +33,9 @@ pub fn read(scope: &Scope, paths: &[String]) -> Result<Vec<AttachmentInput>, App
             )));
         }
         let Some(text) = file.text else {
-            return Err(AppError::InvalidInput(format!("{path} isn't a text file, so it can't be attached.")));
+            return Err(AppError::InvalidInput(format!(
+                "{path} isn't a text file, so it can't be attached."
+            )));
         };
         total += file.size_bytes;
         if total > MAX_TOTAL_BYTES {
@@ -40,7 +44,12 @@ pub fn read(scope: &Scope, paths: &[String]) -> Result<Vec<AttachmentInput>, App
                 MAX_TOTAL_BYTES / 1024
             )));
         }
-        out.push(AttachmentInput { path: file.path, text, size_bytes: file.size_bytes, sha256: file.sha256 });
+        out.push(AttachmentInput {
+            path: file.path,
+            text,
+            size_bytes: file.size_bytes,
+            sha256: file.sha256,
+        });
     }
     Ok(out)
 }
@@ -56,7 +65,11 @@ mod tests {
         fs::create_dir_all(ws.path().join("src")).unwrap();
         fs::write(ws.path().join("src/a.rs"), "fn a() {}").unwrap();
         fs::write(ws.path().join("bin.dat"), [0u8, 1, 2, 3]).unwrap();
-        fs::write(ws.path().join("big.txt"), "x".repeat(MAX_FILE_BYTES as usize + 1)).unwrap();
+        fs::write(
+            ws.path().join("big.txt"),
+            "x".repeat(MAX_FILE_BYTES as usize + 1),
+        )
+        .unwrap();
         let scope = Scope::new(ws.path()).unwrap();
         (ws, scope)
     }
@@ -73,11 +86,20 @@ mod tests {
     #[test]
     fn refuses_binary_large_and_outside_files() {
         let (_ws, scope) = setup();
-        assert!(matches!(read(&scope, &["bin.dat".into()]), Err(AppError::InvalidInput(_))));
-        assert!(matches!(read(&scope, &["big.txt".into()]), Err(AppError::InvalidInput(_))));
+        assert!(matches!(
+            read(&scope, &["bin.dat".into()]),
+            Err(AppError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            read(&scope, &["big.txt".into()]),
+            Err(AppError::InvalidInput(_))
+        ));
         assert!(read(&scope, &["../outside.txt".into()]).is_err());
         assert!(read(&scope, &["missing.rs".into()]).is_err());
         let many: Vec<String> = (0..=MAX_FILES).map(|i| format!("f{i}")).collect();
-        assert!(matches!(read(&scope, &many), Err(AppError::InvalidInput(_))));
+        assert!(matches!(
+            read(&scope, &many),
+            Err(AppError::InvalidInput(_))
+        ));
     }
 }

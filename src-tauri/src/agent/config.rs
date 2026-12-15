@@ -53,14 +53,25 @@ pub fn engine_provider_id(relay_id: &str) -> String {
 }
 
 fn package_and_base(p: &ProviderConfig) -> (&'static str, String) {
-    let target = Target { protocol: p.protocol, base_url: &p.base_url, headers: &p.headers, key: None };
+    let target = Target {
+        protocol: p.protocol,
+        base_url: &p.base_url,
+        headers: &p.headers,
+        key: None,
+    };
     let root = target.root().to_string();
     match p.protocol {
         Protocol::Anthropic => ("@opencode/ai/providers/anthropic", join(&root, "v1")),
-        Protocol::OpenaiCompatible => ("@opencode/ai/providers/openai-compatible", p.base_url.trim_end_matches('/').to_string()),
+        Protocol::OpenaiCompatible => (
+            "@opencode/ai/providers/openai-compatible",
+            p.base_url.trim_end_matches('/').to_string(),
+        ),
         Protocol::Gemini => ("@opencode/ai/providers/google", join(&root, "v1beta")),
         // Ollama's OpenAI-compatible endpoint supports tool calls.
-        Protocol::Ollama => ("@opencode/ai/providers/openai-compatible", join(&root, "v1")),
+        Protocol::Ollama => (
+            "@opencode/ai/providers/openai-compatible",
+            join(&root, "v1"),
+        ),
     }
 }
 
@@ -168,7 +179,11 @@ mod tests {
             provider_id: provider.into(),
             model_id: id.into(),
             display_name: id.to_uppercase(),
-            capabilities: ModelCapabilities { tool_calling: true, context_window: Some(1000), ..Default::default() },
+            capabilities: ModelCapabilities {
+                tool_calling: true,
+                context_window: Some(1000),
+                ..Default::default()
+            },
             capability_source: CapabilitySource::Builtin,
             detected: None,
             pricing: None,
@@ -184,40 +199,85 @@ mod tests {
         let mo = model("o", "qwen");
         let cfg = build(
             &[
-                EngineProvider { provider: &a, key: Some("sk-secret-value"), models: vec![&ma] },
-                EngineProvider { provider: &o, key: None, models: vec![&mo] },
+                EngineProvider {
+                    provider: &a,
+                    key: Some("sk-secret-value"),
+                    models: vec![&ma],
+                },
+                EngineProvider {
+                    provider: &o,
+                    key: None,
+                    models: vec![&mo],
+                },
             ],
             "http://127.0.0.1:1/mcp",
             "tok",
         );
         let text = cfg.json.to_string();
         assert!(!text.contains("sk-secret-value"));
-        assert_eq!(cfg.env, vec![("RELAY_KEY_0".to_string(), "sk-secret-value".to_string())]);
-        assert_eq!(cfg.json["providers"]["a"]["settings"]["apiKey"], "{env:RELAY_KEY_0}");
-        assert_eq!(cfg.json["providers"]["a"]["settings"]["baseURL"], "https://api.anthropic.com/v1");
-        assert_eq!(cfg.json["providers"]["o"]["settings"]["baseURL"], "http://127.0.0.1:11434/v1");
-        assert_eq!(cfg.json["providers"]["a"]["models"]["claude"]["limit"]["context"], 1000);
+        assert_eq!(
+            cfg.env,
+            vec![("RELAY_KEY_0".to_string(), "sk-secret-value".to_string())]
+        );
+        assert_eq!(
+            cfg.json["providers"]["a"]["settings"]["apiKey"],
+            "{env:RELAY_KEY_0}"
+        );
+        assert_eq!(
+            cfg.json["providers"]["a"]["settings"]["baseURL"],
+            "https://api.anthropic.com/v1"
+        );
+        assert_eq!(
+            cfg.json["providers"]["o"]["settings"]["baseURL"],
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            cfg.json["providers"]["a"]["models"]["claude"]["limit"]["context"],
+            1000
+        );
         // Only Relay's providers may be used.
-        assert_eq!(cfg.json["policies"][0], json!({ "action": "provider.use", "resource": "*", "effect": "deny" }));
+        assert_eq!(
+            cfg.json["policies"][0],
+            json!({ "action": "provider.use", "resource": "*", "effect": "deny" })
+        );
         assert_eq!(cfg.json["policies"].as_array().unwrap().len(), 3);
-        assert_eq!(cfg.json["mcp"]["servers"]["relay"]["headers"]["Authorization"], "Bearer tok");
+        assert_eq!(
+            cfg.json["mcp"]["servers"]["relay"]["headers"]["Authorization"],
+            "Bearer tok"
+        );
     }
 
     #[test]
     fn rules_deny_the_engine_shell_and_end_with_denials() {
         let rules = permission_rules();
         let rules = rules.as_array().unwrap();
-        assert_eq!(rules[0], json!({ "action": "*", "resource": "*", "effect": "ask" }));
+        assert_eq!(
+            rules[0],
+            json!({ "action": "*", "resource": "*", "effect": "ask" })
+        );
         // Last match wins, so the denials must come after every broader rule.
-        let tail: Vec<&str> = rules[rules.len() - 4..].iter().map(|r| r["action"].as_str().unwrap()).collect();
+        let tail: Vec<&str> = rules[rules.len() - 4..]
+            .iter()
+            .map(|r| r["action"].as_str().unwrap())
+            .collect();
         assert_eq!(tail, ["shell", "execute", "question", "automation_*"]);
-        assert!(rules.iter().all(|r| r["effect"] != "allow" || ["read", "glob", "grep", RUN_COMMAND_ACTION].contains(&r["action"].as_str().unwrap())));
+        assert!(rules.iter().all(|r| r["effect"] != "allow"
+            || ["read", "glob", "grep", RUN_COMMAND_ACTION]
+                .contains(&r["action"].as_str().unwrap())));
     }
 
     #[test]
     fn providers_without_agent_models_are_left_out() {
         let a = provider("a", Protocol::OpenaiCompatible, "https://x.test/v1");
-        let cfg = build(&[EngineProvider { provider: &a, key: Some("k"), models: vec![] }], "u", "t");
+        let cfg = build(
+            &[EngineProvider {
+                provider: &a,
+                key: Some("k"),
+                models: vec![],
+            }],
+            "u",
+            "t",
+        );
         assert!(cfg.json["providers"].as_object().unwrap().is_empty());
         assert!(cfg.env.is_empty());
     }

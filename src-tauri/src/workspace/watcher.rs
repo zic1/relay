@@ -24,26 +24,37 @@ struct FsChanged {
     paths: Vec<String>,
 }
 
-pub fn start(app: AppHandle, workspace_id: String, scope: Arc<Scope>) -> Result<WorkspaceWatcher, AppError> {
+pub fn start(
+    app: AppHandle,
+    workspace_id: String,
+    scope: Arc<Scope>,
+) -> Result<WorkspaceWatcher, AppError> {
     let root = scope.root().to_path_buf();
-    let mut debouncer = new_debouncer(Duration::from_millis(250), None, move |result: DebounceEventResult| {
-        let Ok(events) = result else { return };
-        let paths: BTreeSet<String> = events
-            .iter()
-            .flat_map(|e| e.paths.iter())
-            .filter_map(|p| scope.to_relative(p))
-            .filter(|rel| !rel.is_empty())
-            .filter(|rel| !rel.split('/').any(|s| s.eq_ignore_ascii_case(".git")))
-            .filter(|rel| !rel.ends_with(".tmp") || !rel.contains(".relay-"))
-            .collect();
-        if paths.is_empty() {
-            return;
-        }
-        let _ = app.emit(
-            FS_CHANGED_EVENT,
-            FsChanged { workspace_id: workspace_id.clone(), paths: paths.into_iter().collect() },
-        );
-    })
+    let mut debouncer = new_debouncer(
+        Duration::from_millis(250),
+        None,
+        move |result: DebounceEventResult| {
+            let Ok(events) = result else { return };
+            let paths: BTreeSet<String> = events
+                .iter()
+                .flat_map(|e| e.paths.iter())
+                .filter_map(|p| scope.to_relative(p))
+                .filter(|rel| !rel.is_empty())
+                .filter(|rel| !rel.split('/').any(|s| s.eq_ignore_ascii_case(".git")))
+                .filter(|rel| !rel.ends_with(".tmp") || !rel.contains(".relay-"))
+                .collect();
+            if paths.is_empty() {
+                return;
+            }
+            let _ = app.emit(
+                FS_CHANGED_EVENT,
+                FsChanged {
+                    workspace_id: workspace_id.clone(),
+                    paths: paths.into_iter().collect(),
+                },
+            );
+        },
+    )
     .map_err(|e| AppError::Internal(format!("could not start file watcher: {e}")))?;
     debouncer
         .watch(&root, RecursiveMode::Recursive)

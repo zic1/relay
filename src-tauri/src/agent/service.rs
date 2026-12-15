@@ -23,8 +23,8 @@ use super::permissions::{classify, Verdict};
 use super::store;
 use super::transcript::{self, ToolNames};
 use super::types::{
-    AgentAction, AgentEvent, AgentEventEnvelope, AgentSession, EngineStatus, EngineStatusEvent, PermissionRequest,
-    SessionLog, TranscriptItem, TurnOutcome,
+    AgentAction, AgentEvent, AgentEventEnvelope, AgentSession, EngineStatus, EngineStatusEvent,
+    PermissionRequest, SessionLog, TranscriptItem, TurnOutcome,
 };
 use crate::exec::audit;
 use crate::exec::service::{CommandService, RequestInput};
@@ -80,7 +80,8 @@ pub struct AgentService {
 }
 
 fn lock<T>(m: &Mutex<T>) -> Result<MutexGuard<'_, T>, AppError> {
-    m.lock().map_err(|_| AppError::Internal("agent lock poisoned".into()))
+    m.lock()
+        .map_err(|_| AppError::Internal("agent lock poisoned".into()))
 }
 
 fn now() -> String {
@@ -88,7 +89,11 @@ fn now() -> String {
 }
 
 fn title_from(text: &str) -> String {
-    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+    let line = text
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
     let mut title: String = line.chars().take(60).collect();
     if line.chars().count() > 60 {
         title.push('…');
@@ -122,7 +127,9 @@ impl AgentService {
     }
 
     fn db(&self) -> Result<MutexGuard<'_, Connection>, AppError> {
-        self.db.lock().map_err(|_| AppError::Internal("database lock poisoned".into()))
+        self.db
+            .lock()
+            .map_err(|_| AppError::Internal("database lock poisoned".into()))
     }
 
     fn set_status(&self, workspace_id: &str, status: EngineStatus) {
@@ -131,7 +138,10 @@ impl AgentService {
                 h.status = status.clone();
             }
         }
-        self.events.status(&EngineStatusEvent { workspace_id: workspace_id.to_string(), status });
+        self.events.status(&EngineStatusEvent {
+            workspace_id: workspace_id.to_string(),
+            status,
+        });
     }
 
     fn emit(&self, workspace_id: &str, session_id: &str, event: AgentEvent) {
@@ -158,21 +168,30 @@ impl AgentService {
     // ---- Engine lifecycle -------------------------------------------------------------
 
     /// Registers an open workspace. The engine starts on first use.
-    pub fn open_workspace(&self, workspace_id: &str, workspace_name: &str, scope: Arc<Scope>) -> Result<(), AppError> {
+    pub fn open_workspace(
+        &self,
+        workspace_id: &str,
+        workspace_name: &str,
+        scope: Arc<Scope>,
+    ) -> Result<(), AppError> {
         let mut hosts = lock(&self.hosts)?;
-        hosts.entry(workspace_id.to_string()).or_insert_with(|| Host {
-            workspace_name: workspace_name.to_string(),
-            scope,
-            status: if engine::locate_binary().is_some() {
-                EngineStatus::Stopped
-            } else {
-                EngineStatus::Missing { message: missing_message() }
-            },
-            engine: None,
-            signature: None,
-            busy: HashSet::new(),
-            tool_names: ToolNames::default(),
-        });
+        hosts
+            .entry(workspace_id.to_string())
+            .or_insert_with(|| Host {
+                workspace_name: workspace_name.to_string(),
+                scope,
+                status: if engine::locate_binary().is_some() {
+                    EngineStatus::Stopped
+                } else {
+                    EngineStatus::Missing {
+                        message: missing_message(),
+                    }
+                },
+                engine: None,
+                signature: None,
+                busy: HashSet::new(),
+                tool_names: ToolNames::default(),
+            });
         Ok(())
     }
 
@@ -185,7 +204,11 @@ impl AgentService {
 
     /// Stops the engine and forgets the workspace (it was closed).
     pub fn close_workspace(&self, workspace_id: &str) {
-        let host = self.hosts.lock().ok().and_then(|mut h| h.remove(workspace_id));
+        let host = self
+            .hosts
+            .lock()
+            .ok()
+            .and_then(|mut h| h.remove(workspace_id));
         if let Some(host) = host {
             for session in &host.busy {
                 let _ = self.commands.cancel_session(session);
@@ -201,17 +224,28 @@ impl AgentService {
 
     /// Stops every engine (Relay is quitting).
     pub fn shutdown(&self) {
-        let ids: Vec<String> = self.hosts.lock().map(|h| h.keys().cloned().collect()).unwrap_or_default();
+        let ids: Vec<String> = self
+            .hosts
+            .lock()
+            .map(|h| h.keys().cloned().collect())
+            .unwrap_or_default();
         for id in ids {
             self.close_workspace(&id);
         }
     }
 
     /// Builds the engine config from the enabled providers and their agent-capable models.
-    fn engine_config(&self, mcp_url: &str, mcp_token: &str) -> Result<config::EngineConfig, AppError> {
+    fn engine_config(
+        &self,
+        mcp_url: &str,
+        mcp_token: &str,
+    ) -> Result<config::EngineConfig, AppError> {
         let (providers, models) = {
             let conn = self.db()?;
-            (provider_store::list_providers(&conn)?, provider_store::list_models(&conn, None)?)
+            (
+                provider_store::list_providers(&conn)?,
+                provider_store::list_models(&conn, None)?,
+            )
         };
         let mut keys = Vec::new();
         for p in providers.iter().filter(|p| p.enabled) {
@@ -225,7 +259,10 @@ impl AgentService {
             .map(|(p, key)| EngineProvider {
                 provider: p,
                 key: key.as_deref(),
-                models: models.iter().filter(|m| m.provider_id == p.id && m.capabilities.tool_calling).collect(),
+                models: models
+                    .iter()
+                    .filter(|m| m.provider_id == p.id && m.capabilities.tool_calling)
+                    .collect(),
             })
             .collect();
         Ok(config::build(&list, mcp_url, mcp_token))
@@ -253,8 +290,13 @@ impl AgentService {
         let signature = self.signature()?;
         let (scope, running) = {
             let hosts = lock(&self.hosts)?;
-            let host = hosts.get(workspace_id).ok_or_else(|| AppError::WorkspaceNotOpen(workspace_id.to_string()))?;
-            let running = host.engine.clone().map(|e| (e, host.signature == Some(signature), host.busy.is_empty()));
+            let host = hosts
+                .get(workspace_id)
+                .ok_or_else(|| AppError::WorkspaceNotOpen(workspace_id.to_string()))?;
+            let running = host
+                .engine
+                .clone()
+                .map(|e| (e, host.signature == Some(signature), host.busy.is_empty()));
             (Arc::clone(&host.scope), running)
         };
         match running {
@@ -270,15 +312,23 @@ impl AgentService {
         }
 
         let Some(binary) = engine::locate_binary() else {
-            let status = EngineStatus::Missing { message: missing_message() };
+            let status = EngineStatus::Missing {
+                message: missing_message(),
+            };
             self.set_status(workspace_id, status);
             return Err(AppError::NotFound(missing_message()));
         };
         self.set_status(workspace_id, EngineStatus::Starting);
 
-        let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-        let handler: Arc<dyn ToolHandler> =
-            Arc::new(McpTools { service: self.me.clone(), workspace_id: workspace_id.to_string() });
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        let handler: Arc<dyn ToolHandler> = Arc::new(McpTools {
+            service: self.me.clone(),
+            workspace_id: workspace_id.to_string(),
+        });
         let started = McpServer::start(token.clone(), handler)
             .map_err(AppError::from)
             .and_then(|mcp| {
@@ -321,11 +371,21 @@ impl AgentService {
                     host.engine = Some(Arc::clone(&engine));
                     host.signature = Some(signature);
                 }
-                self.set_status(workspace_id, EngineStatus::Ready { version: engine.version.clone() });
+                self.set_status(
+                    workspace_id,
+                    EngineStatus::Ready {
+                        version: engine.version.clone(),
+                    },
+                );
                 Ok(engine)
             }
             Err(e) => {
-                self.set_status(workspace_id, EngineStatus::Crashed { error: e.to_string() });
+                self.set_status(
+                    workspace_id,
+                    EngineStatus::Crashed {
+                        error: e.to_string(),
+                    },
+                );
                 Err(e)
             }
         }
@@ -345,7 +405,14 @@ impl AgentService {
         };
         for session in busy {
             let _ = self.commands.cancel_session(&session);
-            self.emit(workspace_id, &session, AgentEvent::TurnFinished { outcome: TurnOutcome::Failed, error: Some(error.clone()) });
+            self.emit(
+                workspace_id,
+                &session,
+                AgentEvent::TurnFinished {
+                    outcome: TurnOutcome::Failed,
+                    error: Some(error.clone()),
+                },
+            );
         }
         if let Ok(mut pending) = self.pending.lock() {
             pending.retain(|_, p| p.workspace_id != workspace_id);
@@ -359,19 +426,39 @@ impl AgentService {
         match kind {
             "permission.asked" => self.on_permission_asked(workspace_id, data),
             "permission.replied" => {
-                let id = data.get("requestID").and_then(Value::as_str).unwrap_or_default();
-                let session = data.get("sessionID").and_then(Value::as_str).unwrap_or_default();
+                let id = data
+                    .get("requestID")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let session = data
+                    .get("sessionID")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 if let Ok(mut p) = self.pending.lock() {
                     p.remove(id);
                 }
-                let approved = data.get("reply").and_then(Value::as_str).is_some_and(|r| r != "reject");
-                self.emit(workspace_id, session, AgentEvent::PermissionResolved { request_id: id.to_string(), approved });
+                let approved = data
+                    .get("reply")
+                    .and_then(Value::as_str)
+                    .is_some_and(|r| r != "reject");
+                self.emit(
+                    workspace_id,
+                    session,
+                    AgentEvent::PermissionResolved {
+                        request_id: id.to_string(),
+                        approved,
+                    },
+                );
             }
             _ => {
-                let Some(session) = data.get("sessionID").and_then(Value::as_str) else { return };
+                let Some(session) = data.get("sessionID").and_then(Value::as_str) else {
+                    return;
+                };
                 let mapped = match self.hosts.lock() {
                     Ok(mut hosts) => {
-                        let Some(host) = hosts.get_mut(workspace_id) else { return };
+                        let Some(host) = hosts.get_mut(workspace_id) else {
+                            return;
+                        };
                         let ev = transcript::map_event(kind, data, &mut host.tool_names);
                         match &ev {
                             Some(AgentEvent::TurnStarted) => {
@@ -406,17 +493,40 @@ impl AgentService {
     }
 
     fn on_permission_asked(&self, workspace_id: &str, data: &Value) {
-        let Some(scope) = self.hosts.lock().ok().and_then(|h| h.get(workspace_id).map(|h| Arc::clone(&h.scope))) else {
+        let Some(scope) = self
+            .hosts
+            .lock()
+            .ok()
+            .and_then(|h| h.get(workspace_id).map(|h| Arc::clone(&h.scope)))
+        else {
             return;
         };
-        let session = data.get("sessionID").and_then(Value::as_str).unwrap_or_default().to_string();
-        let id = data.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+        let session = data
+            .get("sessionID")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let id = data
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         match classify(data, &scope) {
             Verdict::Ask(request) => {
                 if let Ok(mut p) = self.pending.lock() {
-                    p.insert(id, PendingPermission { workspace_id: workspace_id.to_string(), request: request.clone() });
+                    p.insert(
+                        id,
+                        PendingPermission {
+                            workspace_id: workspace_id.to_string(),
+                            request: request.clone(),
+                        },
+                    );
                 }
-                self.emit(workspace_id, &session, AgentEvent::PermissionRequested { request });
+                self.emit(
+                    workspace_id,
+                    &session,
+                    AgentEvent::PermissionRequested { request },
+                );
             }
             Verdict::Reject { reason, detail } => {
                 self.log(workspace_id, &session, "permission-refused", detail);
@@ -460,7 +570,10 @@ impl AgentService {
     }
 
     pub fn list(&self, workspace_id: &str) -> Result<Vec<AgentSession>, AppError> {
-        let busy = lock(&self.hosts)?.get(workspace_id).map(|h| h.busy.clone()).unwrap_or_default();
+        let busy = lock(&self.hosts)?
+            .get(workspace_id)
+            .map(|h| h.busy.clone())
+            .unwrap_or_default();
         let mut sessions = store::list_sessions(&*self.db()?, workspace_id)?;
         for s in &mut sessions {
             s.busy = busy.contains(&s.id);
@@ -488,7 +601,9 @@ impl AgentService {
         let id = created
             .pointer("/data/id")
             .and_then(Value::as_str)
-            .ok_or_else(|| AppError::Internal("the agent engine didn't return a session id".into()))?
+            .ok_or_else(|| {
+                AppError::Internal("the agent engine didn't return a session id".into())
+            })?
             .to_string();
         let at = now();
         let session = AgentSession {
@@ -507,11 +622,17 @@ impl AgentService {
     pub fn prompt(&self, session_id: &str, text: &str) -> Result<(), AppError> {
         let text = text.trim();
         if text.is_empty() {
-            return Err(AppError::InvalidInput("Write what the agent should do.".into()));
+            return Err(AppError::InvalidInput(
+                "Write what the agent should do.".into(),
+            ));
         }
         let (mut session, engine) = self.session_engine(session_id)?;
         self.check_model(&session.model)?;
-        engine.send("POST", &format!("/api/session/{session_id}/prompt"), Some(&json!({ "text": text })))?;
+        engine.send(
+            "POST",
+            &format!("/api/session/{session_id}/prompt"),
+            Some(&json!({ "text": text })),
+        )?;
         let conn = self.db()?;
         store::touch(&conn, session_id, &now())?;
         if session.title == NEW_TITLE {
@@ -520,7 +641,11 @@ impl AgentService {
             drop(conn);
             let mut updated = store::get_session(&*self.db()?, session_id)?;
             updated.busy = true;
-            self.emit(&session.workspace_id, session_id, AgentEvent::SessionUpdated { session: updated });
+            self.emit(
+                &session.workspace_id,
+                session_id,
+                AgentEvent::SessionUpdated { session: updated },
+            );
         }
         Ok(())
     }
@@ -528,16 +653,29 @@ impl AgentService {
     pub fn set_model(&self, session_id: &str, model: ModelRef) -> Result<AgentSession, AppError> {
         self.check_model(&model)?;
         let (session, engine) = self.session_engine(session_id)?;
-        engine.send("POST", &format!("/api/session/{session_id}/model"), Some(&json!({ "model": Self::engine_model(&model) })))?;
+        engine.send(
+            "POST",
+            &format!("/api/session/{session_id}/model"),
+            Some(&json!({ "model": Self::engine_model(&model) })),
+        )?;
         store::set_model(&*self.db()?, session_id, &model)?;
-        self.log(&session.workspace_id, session_id, "model-changed", format!("{} / {}", model.provider_id, model.model_id));
+        self.log(
+            &session.workspace_id,
+            session_id,
+            "model-changed",
+            format!("{} / {}", model.provider_id, model.model_id),
+        );
         let mut s = store::get_session(&*self.db()?, session_id)?;
         s.busy = self.is_busy(&s.workspace_id, session_id);
         Ok(s)
     }
 
     fn is_busy(&self, workspace_id: &str, session_id: &str) -> bool {
-        self.hosts.lock().ok().and_then(|h| h.get(workspace_id).map(|h| h.busy.contains(session_id))).unwrap_or(false)
+        self.hosts
+            .lock()
+            .ok()
+            .and_then(|h| h.get(workspace_id).map(|h| h.busy.contains(session_id)))
+            .unwrap_or(false)
     }
 
     /// Stops the agent: interrupts the request, rejects its pending commands and stops
@@ -546,10 +684,19 @@ impl AgentService {
         let session = store::get_session(&*self.db()?, session_id)?;
         self.commands.cancel_session(session_id)?;
         if let Some(engine) = self.engine_of(&session.workspace_id) {
-            engine.send("POST", &format!("/api/session/{session_id}/interrupt?resume=false"), None)?;
+            engine.send(
+                "POST",
+                &format!("/api/session/{session_id}/interrupt?resume=false"),
+                None,
+            )?;
         }
         self.drop_pending_for(session_id);
-        self.log(&session.workspace_id, session_id, "stopped", "Stopped by the user".into());
+        self.log(
+            &session.workspace_id,
+            session_id,
+            "stopped",
+            "Stopped by the user".into(),
+        );
         Ok(())
     }
 
@@ -562,7 +709,12 @@ impl AgentService {
             // The engine may already have lost it; the list entry goes either way.
             let _ = engine.send("DELETE", &format!("/api/session/{session_id}"), None);
         }
-        self.log(&session.workspace_id, session_id, "deleted", format!("Session \"{}\" deleted", session.title));
+        self.log(
+            &session.workspace_id,
+            session_id,
+            "deleted",
+            format!("Session \"{}\" deleted", session.title),
+        );
         store::delete_session(&*self.db()?, session_id)
     }
 
@@ -573,12 +725,19 @@ impl AgentService {
         let mut path = format!("/api/session/{session_id}/message?order=asc&limit=200");
         for _ in 0..MAX_HISTORY_PAGES {
             let page = engine.get(&path)?;
-            let data = page.get("data").and_then(Value::as_array).cloned().unwrap_or_default();
+            let data = page
+                .get("data")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let count = data.len();
             items.extend(data);
             match page.pointer("/cursor/next").and_then(Value::as_str) {
                 Some(next) if count > 0 => {
-                    path = format!("/api/session/{session_id}/message?limit=200&cursor={}", crate::providers::url::encode_query(next));
+                    path = format!(
+                        "/api/session/{session_id}/message?limit=200&cursor={}",
+                        crate::providers::url::encode_query(next)
+                    );
                 }
                 _ => break,
             }
@@ -588,18 +747,33 @@ impl AgentService {
 
     pub fn log_for(&self, session_id: &str) -> Result<SessionLog, AppError> {
         let conn = self.db()?;
-        Ok(SessionLog { actions: store::list_actions(&conn, session_id)?, commands: audit::list_for_session(&conn, session_id)? })
+        Ok(SessionLog {
+            actions: store::list_actions(&conn, session_id)?,
+            commands: audit::list_for_session(&conn, session_id)?,
+        })
     }
 
-    pub fn pending_permissions(&self, workspace_id: &str) -> Result<Vec<PermissionRequest>, AppError> {
-        Ok(lock(&self.pending)?.values().filter(|p| p.workspace_id == workspace_id).map(|p| p.request.clone()).collect())
+    pub fn pending_permissions(
+        &self,
+        workspace_id: &str,
+    ) -> Result<Vec<PermissionRequest>, AppError> {
+        Ok(lock(&self.pending)?
+            .values()
+            .filter(|p| p.workspace_id == workspace_id)
+            .map(|p| p.request.clone())
+            .collect())
     }
 
     /// The user's answer to a permission request. Only ever "once" or "reject".
-    pub fn reply(&self, request_id: &str, approve: bool, message: Option<&str>) -> Result<(), AppError> {
-        let pending = lock(&self.pending)?
-            .remove(request_id)
-            .ok_or_else(|| AppError::NotFound("This request was already answered or the agent stopped.".into()))?;
+    pub fn reply(
+        &self,
+        request_id: &str,
+        approve: bool,
+        message: Option<&str>,
+    ) -> Result<(), AppError> {
+        let pending = lock(&self.pending)?.remove(request_id).ok_or_else(|| {
+            AppError::NotFound("This request was already answered or the agent stopped.".into())
+        })?;
         let session = pending.request.session_id().to_string();
         let engine = self
             .engine_of(&pending.workspace_id)
@@ -608,29 +782,64 @@ impl AgentService {
         if let Some(m) = message.map(str::trim).filter(|m| !m.is_empty() && !approve) {
             body["message"] = json!(m);
         }
-        engine.send("POST", &format!("/api/session/{session}/permission/{request_id}/reply"), Some(&body))?;
-        let kind = if approve { "permission-granted" } else { "permission-denied" };
-        self.log(&pending.workspace_id, &session, kind, pending.request.describe());
+        engine.send(
+            "POST",
+            &format!("/api/session/{session}/permission/{request_id}/reply"),
+            Some(&body),
+        )?;
+        let kind = if approve {
+            "permission-granted"
+        } else {
+            "permission-denied"
+        };
+        self.log(
+            &pending.workspace_id,
+            &session,
+            kind,
+            pending.request.describe(),
+        );
         Ok(())
     }
 
     // ---- Commands from the agent ------------------------------------------------------
 
-    fn run_command(&self, workspace_id: &str, session_id: Option<&str>, command: &str, cwd: &str, reason: Option<&str>) -> ToolOutput {
-        let fail = |text: String| ToolOutput { text, is_error: true };
+    fn run_command(
+        &self,
+        workspace_id: &str,
+        session_id: Option<&str>,
+        command: &str,
+        cwd: &str,
+        reason: Option<&str>,
+    ) -> ToolOutput {
+        let fail = |text: String| ToolOutput {
+            text,
+            is_error: true,
+        };
         // Every call must come from a session of this workspace that Relay created.
-        let Some(session_id) = session_id else { return fail("Relay couldn't tell which session asked.".into()) };
-        let owned = self.db().ok().and_then(|c| store::get_session(&c, session_id).ok()).is_some_and(|s| s.workspace_id == workspace_id);
+        let Some(session_id) = session_id else {
+            return fail("Relay couldn't tell which session asked.".into());
+        };
+        let owned = self
+            .db()
+            .ok()
+            .and_then(|c| store::get_session(&c, session_id).ok())
+            .is_some_and(|s| s.workspace_id == workspace_id);
         if !owned {
             return fail("This session isn't one Relay started in this workspace.".into());
         }
-        let Some((scope, name)) =
-            self.hosts.lock().ok().and_then(|h| h.get(workspace_id).map(|h| (Arc::clone(&h.scope), h.workspace_name.clone())))
-        else {
+        let Some((scope, name)) = self.hosts.lock().ok().and_then(|h| {
+            h.get(workspace_id)
+                .map(|h| (Arc::clone(&h.scope), h.workspace_name.clone()))
+        }) else {
             return fail("The workspace was closed.".into());
         };
         if let Some(reason) = reason.filter(|r| !r.trim().is_empty()) {
-            self.log(workspace_id, session_id, "command-reason", format!("{command} — {}", reason.trim()));
+            self.log(
+                workspace_id,
+                session_id,
+                "command-reason",
+                format!("{command} — {}", reason.trim()),
+            );
         }
         let run = match self.commands.request(RequestInput {
             workspace_id,
@@ -649,7 +858,13 @@ impl AgentService {
             Ok(d) => d,
             Err(e) => return fail(format!("Relay lost track of the command: {e}")),
         };
-        format_command_result(&detail.run.status, detail.run.exit_code, detail.run.error.as_deref(), &detail.run.reasons, &detail.output)
+        format_command_result(
+            &detail.run.status,
+            detail.run.exit_code,
+            detail.run.error.as_deref(),
+            &detail.run.reasons,
+            &detail.output,
+        )
     }
 }
 
@@ -668,7 +883,9 @@ fn format_command_result(
     }
     if text.len() > MAX_COMMAND_OUTPUT {
         let cut = text.len() - MAX_COMMAND_OUTPUT;
-        let cut = (cut..text.len()).find(|i| text.is_char_boundary(*i)).unwrap_or(text.len());
+        let cut = (cut..text.len())
+            .find(|i| text.is_char_boundary(*i))
+            .unwrap_or(text.len());
         text = format!("… (earlier output omitted)\n{}", &text[cut..]);
     }
     let (head, is_error) = match status {
@@ -682,7 +899,11 @@ fn format_command_result(
         RunStatus::Interrupted => ("Relay closed before the command finished.".into(), true),
         RunStatus::AwaitingApproval | RunStatus::Running => ("The command is still waiting or running after an hour; Relay stopped waiting.".into(), true),
     };
-    let text = if text.trim().is_empty() { head } else { format!("{head}\n{text}") };
+    let text = if text.trim().is_empty() {
+        head
+    } else {
+        format!("{head}\n{text}")
+    };
     ToolOutput { text, is_error }
 }
 
@@ -696,10 +917,19 @@ struct McpTools {
 }
 
 impl ToolHandler for McpTools {
-    fn run_command(&self, session_id: Option<&str>, command: &str, cwd: &str, reason: Option<&str>) -> ToolOutput {
+    fn run_command(
+        &self,
+        session_id: Option<&str>,
+        command: &str,
+        cwd: &str,
+        reason: Option<&str>,
+    ) -> ToolOutput {
         match self.service.upgrade() {
             Some(svc) => svc.run_command(&self.workspace_id, session_id, command, cwd, reason),
-            None => ToolOutput { text: "Relay is closing.".into(), is_error: true },
+            None => ToolOutput {
+                text: "Relay is closing.".into(),
+                is_error: true,
+            },
         }
     }
 }
@@ -711,21 +941,32 @@ mod tests {
 
     #[test]
     fn titles_come_from_the_first_line() {
-        assert_eq!(title_from("\n  Fix the failing test\nmore"), "Fix the failing test");
+        assert_eq!(
+            title_from("\n  Fix the failing test\nmore"),
+            "Fix the failing test"
+        );
         assert_eq!(title_from("   "), NEW_TITLE);
         assert!(title_from(&"x".repeat(80)).ends_with('…'));
     }
 
     #[test]
     fn command_results_tell_the_model_what_happened() {
-        let out = vec![OutputChunk { stream: Stream::Stdout, text: "ok\n".into() }];
+        let out = vec![OutputChunk {
+            stream: Stream::Stdout,
+            text: "ok\n".into(),
+        }];
         let r = format_command_result(&RunStatus::Succeeded, Some(0), None, &[], &out);
         assert!(!r.is_error);
         assert_eq!(r.text, "Exit code 0.\nok\n");
         let r = format_command_result(&RunStatus::Rejected, None, None, &[], &[]);
         assert!(r.is_error && r.text.contains("rejected"));
-        let big = vec![OutputChunk { stream: Stream::Stdout, text: "é".repeat(MAX_COMMAND_OUTPUT) }];
+        let big = vec![OutputChunk {
+            stream: Stream::Stdout,
+            text: "é".repeat(MAX_COMMAND_OUTPUT),
+        }];
         let r = format_command_result(&RunStatus::Failed, Some(1), None, &[], &big);
-        assert!(r.text.starts_with("Exit code 1.\n… (earlier output omitted)"));
+        assert!(r
+            .text
+            .starts_with("Exit code 1.\n… (earlier output omitted)"));
     }
 }

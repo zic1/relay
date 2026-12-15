@@ -43,7 +43,12 @@ pub struct CommandPreview {
 
 /// Classifies without recording or running anything (live feedback while typing).
 #[tauri::command(async)]
-pub fn command_preview(state: State<'_, AppState>, workspace_id: String, command: String, cwd: String) -> Result<CommandPreview, AppError> {
+pub fn command_preview(
+    state: State<'_, AppState>,
+    workspace_id: String,
+    command: String,
+    cwd: String,
+) -> Result<CommandPreview, AppError> {
     let scope = state.scope(&workspace_id)?;
     let parsed = parse(&command)?;
     let cwd_abs = scope.resolve(&cwd)?;
@@ -79,7 +84,11 @@ pub fn command_request(
 }
 
 #[tauri::command(async)]
-pub fn command_approve(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<CommandRun, AppError> {
+pub fn command_approve(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<CommandRun, AppError> {
     let detail = state.commands.detail(&id)?;
     // The workspace must still be open; closing it revokes pending approvals anyway.
     state.scope(&detail.run.workspace_id)?;
@@ -88,7 +97,11 @@ pub fn command_approve(app: AppHandle, state: State<'_, AppState>, id: String) -
 
 /// Native, modal confirmation for destructive commands. The WebView can't click this.
 fn confirm_destructive(app: &AppHandle, run: &CommandRun) -> bool {
-    let cwd = if run.cwd.is_empty() { "(workspace root)".to_string() } else { run.cwd.clone() };
+    let cwd = if run.cwd.is_empty() {
+        "(workspace root)".to_string()
+    } else {
+        run.cwd.clone()
+    };
     let message = format!(
         "This command can permanently delete or overwrite data:\n\n{}\n\nWorkspace: {}\nFolder: {}\n\n{}\n\nRun it?",
         run.command, run.workspace_name, cwd, run.summary
@@ -97,7 +110,10 @@ fn confirm_destructive(app: &AppHandle, run: &CommandRun) -> bool {
         .message(message)
         .title("Relay: confirm destructive command")
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Run command".into(), "Don't run".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Run command".into(),
+            "Don't run".into(),
+        ))
         .blocking_show()
 }
 
@@ -128,6 +144,9 @@ pub fn exec_policy_get(state: State<'_, AppState>) -> Result<ExecPolicy, AppErro
 }
 
 #[tauri::command(async)]
-pub fn exec_policy_set(state: State<'_, AppState>, policy: ExecPolicy) -> Result<ExecPolicy, AppError> {
+pub fn exec_policy_set(
+    state: State<'_, AppState>,
+    policy: ExecPolicy,
+) -> Result<ExecPolicy, AppError> {
     policy::save(&*state.db()?, &policy)
 }
