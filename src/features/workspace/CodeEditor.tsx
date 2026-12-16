@@ -1,10 +1,14 @@
+import { useAppearance } from "@/features/settings/AppearanceProvider";
 import { Fragment, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { highlight, TOKEN_CLASS } from "@/lib/highlight";
 import { cn } from "@/lib/utils";
 
 /** Highlighting re-runs on every keystroke; beyond this a file is edited as plain text. */
 const MAX_HIGHLIGHT_CHARS = 200_000;
-const LINE_HEIGHT = 20;
+/** Line height for a code font size, in whole pixels so the gutter and text stay aligned. */
+function lineHeightFor(fontSize: number): number {
+  return Math.round(fontSize * 1.6);
+}
 const PAD_Y = 12;
 
 export interface CodeEditorHandle {
@@ -53,6 +57,8 @@ function insertText(el: HTMLTextAreaElement, text: string) {
  * element scrolls them together.
  */
 export function CodeEditor({ value, onChange, language, label, onSave, onCursor, ref }: CodeEditorProps) {
+  const { appearance } = useAppearance();
+  const LINE_HEIGHT = lineHeightFor(appearance.codeFontSize);
   const area = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const charWidth = useRef(7.5);
@@ -75,7 +81,7 @@ export function CodeEditor({ value, onChange, language, label, onSave, onCursor,
     if (!ctx) return;
     ctx.font = getComputedStyle(el).font;
     charWidth.current = ctx.measureText("0".repeat(100)).width / 100 || 7.5;
-  }, []);
+  }, [appearance.codeFontSize]);
 
   /** The textarea never scrolls itself (it is as big as its text), so follow the caret here. */
   const reveal = useCallback(() => {
@@ -95,7 +101,7 @@ export function CodeEditor({ value, onChange, language, label, onSave, onCursor,
     const visibleLeft = box.scrollLeft + gutterWidth + 8;
     if (left < visibleLeft) box.scrollLeft = Math.max(0, left - gutterWidth - 40);
     else if (left + 16 > box.scrollLeft + box.clientWidth) box.scrollLeft = left + 48 - box.clientWidth;
-  }, [onCursor]);
+  }, [onCursor, LINE_HEIGHT]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget;
@@ -167,7 +173,7 @@ export function CodeEditor({ value, onChange, language, label, onSave, onCursor,
 
   return (
     <div ref={scroller} className="relative h-full overflow-auto bg-background">
-      <div className="flex min-h-full w-max min-w-full font-mono text-[12.5px] [font-variant-ligatures:none] [tab-size:4]" style={{ lineHeight: `${LINE_HEIGHT}px` }}>
+      <div className="flex min-h-full w-max min-w-full font-mono text-[length:var(--code-font-size,13px)] [font-variant-ligatures:none] [tab-size:4]" style={{ lineHeight: `${LINE_HEIGHT}px` }}>
         <pre
           aria-hidden
           className="sticky left-0 z-10 m-0 shrink-0 bg-background pr-3 pl-4 text-right text-subtle-foreground/70 select-none"

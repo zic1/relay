@@ -58,6 +58,14 @@ import type {
   ReviewService,
 } from "../review/types";
 import type {
+  Appearance,
+  Cleanup,
+  SettingsService,
+  StorageInfo,
+  UsagePeriod,
+  UsageSummary,
+} from "../settings/types";
+import type {
   TerminalId,
   TerminalInfo,
   TerminalOutputEvent,
@@ -86,6 +94,12 @@ interface Commands {
   app_info: { args: Record<string, never>; result: AppInfo };
   app_set_unsaved: { args: { unsaved: boolean }; result: null };
   app_quit: { args: Record<string, never>; result: null };
+  settings_appearance: { args: Record<string, never>; result: Appearance };
+  settings_set_appearance: { args: { appearance: Appearance }; result: Appearance };
+  usage_summary: { args: { period: UsagePeriod }; result: UsageSummary };
+  storage_info: { args: Record<string, never>; result: StorageInfo };
+  storage_clear: { args: { what: Cleanup }; result: number };
+  storage_compact: { args: Record<string, never>; result: null };
   review_status: { args: Ws; result: RepoStatus };
   review_diff: { args: Ws & { path: WorkspacePath; staged: boolean }; result: FileDiff };
   review_stage: { args: Ws & { path: WorkspacePath; hunkId: HunkId | null }; result: null };
@@ -352,6 +366,15 @@ const review: ReviewService = {
   },
 };
 
+const settings: SettingsService = {
+  appearance: () => invoke("settings_appearance", {}),
+  setAppearance: (appearance) => invoke("settings_set_appearance", { appearance }),
+  usage: (period) => invoke("usage_summary", { period }),
+  storage: () => invoke("storage_info", {}),
+  clear: (what) => invoke("storage_clear", { what }),
+  compact: async () => void (await invoke("storage_compact", {})),
+};
+
 export const ipc = {
   isAvailable: isTauri,
   appInfo: () => invoke("app_info", {}),
@@ -364,6 +387,7 @@ export const ipc = {
   },
   terminals,
   review,
+  settings,
   workspaces,
   files,
   commands,

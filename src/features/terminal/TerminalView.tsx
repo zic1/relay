@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { type ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
+import { useAppearance } from "@/features/settings/AppearanceProvider";
 import { ipc } from "@/core/ipc/client";
 import type { TerminalId, TerminalOutputEvent } from "@/core/terminal/types";
 
@@ -51,6 +52,9 @@ export function TerminalView({ id, active, onTitle, onError }: TerminalViewProps
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
+  const { appearance } = useAppearance();
+  const fontSize = useRef(appearance.codeFontSize);
+  fontSize.current = appearance.codeFontSize;
   const callbacks = useRef({ onTitle, onError });
   callbacks.current = { onTitle, onError };
 
@@ -59,7 +63,7 @@ export function TerminalView({ id, active, onTitle, onError }: TerminalViewProps
     if (!el) return;
     const t = new Terminal({
       fontFamily: '"JetBrains Mono Variable", "Cascadia Code", Consolas, monospace',
-      fontSize: 12.5,
+      fontSize: fontSize.current,
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 10_000,
@@ -194,6 +198,14 @@ export function TerminalView({ id, active, onTitle, onError }: TerminalViewProps
     });
     return () => cancelAnimationFrame(frame);
   }, [active]);
+
+  // Settings → Appearance: new size, same screen.
+  useEffect(() => {
+    const t = term.current;
+    if (!t || t.options.fontSize === appearance.codeFontSize) return;
+    t.options.fontSize = appearance.codeFontSize;
+    if (host.current && host.current.offsetWidth > 0) fit.current?.fit();
+  }, [appearance.codeFontSize]);
 
   return <div ref={host} hidden={!active} className="relay-terminal h-full w-full px-2 pt-1.5" />;
 }

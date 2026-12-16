@@ -165,6 +165,33 @@ const MIGRATIONS: &[&str] = &[
         at           TEXT NOT NULL
     );
     CREATE INDEX agent_changes_by_workspace ON agent_changes (workspace_id, at);",
+    // 9: token usage, one row per chat answer or agent step. Kept apart from messages so it
+    // survives deleting a conversation; earlier chat answers are copied in.
+    "CREATE TABLE usage_events (
+        id                 INTEGER PRIMARY KEY,
+        at                 TEXT NOT NULL,
+        source             TEXT NOT NULL,
+        provider_id        TEXT NOT NULL,
+        model_id           TEXT NOT NULL,
+        input_tokens       INTEGER NOT NULL,
+        output_tokens      INTEGER NOT NULL,
+        reasoning_tokens   INTEGER NOT NULL,
+        cache_read_tokens  INTEGER NOT NULL,
+        cache_write_tokens INTEGER NOT NULL,
+        cost_usd           REAL
+    );
+    CREATE INDEX usage_events_by_time ON usage_events (at);
+    INSERT INTO usage_events (at, source, provider_id, model_id, input_tokens, output_tokens,
+                              reasoning_tokens, cache_read_tokens, cache_write_tokens)
+    SELECT created_at, 'chat', provider_id, model_id,
+           COALESCE(json_extract(usage_json, '$.inputTokens'), 0),
+           COALESCE(json_extract(usage_json, '$.outputTokens'), 0),
+           0,
+           COALESCE(json_extract(usage_json, '$.cacheReadTokens'), 0),
+           COALESCE(json_extract(usage_json, '$.cacheWriteTokens'), 0)
+    FROM messages
+    WHERE usage_json IS NOT NULL AND json_valid(usage_json)
+      AND provider_id IS NOT NULL AND model_id IS NOT NULL;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection, AppError> {

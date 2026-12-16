@@ -80,9 +80,19 @@ export interface CommandPreview {
 
 export type ReadOnlyMode = "ask" | "auto";
 
+/** Rules can only make agent commands stricter; there is no "allow" (ADR-0012). */
+export type RuleAction = "ask" | "block";
+
+export interface CommandRule {
+  /** A command prefix, e.g. `git push`: same program, arguments starting with these. */
+  pattern: string;
+  action: RuleAction;
+}
+
 export interface ExecPolicy {
   readOnly: ReadOnlyMode;
   defaultTimeoutSecs: number;
+  rules: CommandRule[];
 }
 
 export const LIVE_STATUSES: readonly RunStatus[] = ["awaiting-approval", "running"];

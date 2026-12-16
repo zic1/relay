@@ -193,4 +193,11 @@
       transition-duration: 0.01ms !important;
     }
   }
+  /* Settings → Appearance → Reduce motion, whatever the system says. */
+  .reduce-motion *,
+  .reduce-motion *::before,
+  .reduce-motion *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

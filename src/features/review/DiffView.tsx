@@ -147,7 +147,7 @@ export function DiffView({
   if (diff.hunks.length === 0) return <DiffNote>No changes in the text (for example, only the file mode changed).</DiffNote>;
 
   return (
-    <table className="w-full border-collapse font-mono text-[12px] leading-[1.6]">
+    <table className="w-full border-collapse font-mono text-[length:var(--code-font-size,13px)] leading-[1.6]">
       {diff.hunks.map((hunk) => (
         <tbody key={hunk.id} className="border-b border-border/60">
           <tr className="sticky top-0 z-[1] bg-panel">

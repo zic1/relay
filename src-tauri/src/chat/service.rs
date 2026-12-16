@@ -476,6 +476,24 @@ impl ChatService {
         };
         if let Ok(conn) = self.db() {
             if let Ok(message) = store::finish_message(&conn, id, &finished) {
+                if let (Some(u), Some(model)) = (&message.usage, &message.model) {
+                    let tokens = crate::settings::usage::Tokens {
+                        input: u.input_tokens,
+                        output: u.output_tokens,
+                        reasoning: 0,
+                        cache_read: u.cache_read_tokens.unwrap_or(0),
+                        cache_write: u.cache_write_tokens.unwrap_or(0),
+                    };
+                    // Usage stats are secondary: failing to record never fails the answer.
+                    let _ = crate::settings::usage::record(
+                        &conn,
+                        crate::settings::usage::Source::Chat,
+                        model,
+                        tokens,
+                        None,
+                        &now(),
+                    );
+                }
                 self.events.message(&message);
             }
         }

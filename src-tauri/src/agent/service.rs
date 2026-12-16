@@ -450,6 +450,7 @@ impl AgentService {
                     },
                 );
             }
+            "session.step.ended" | "session.step.failed" => self.record_usage(data),
             _ => {
                 let Some(session) = data.get("sessionID").and_then(Value::as_str) else {
                     return;
@@ -484,6 +485,29 @@ impl AgentService {
                 }
             }
         }
+    }
+
+    /// Counts one model step's tokens for Settings → Usage, against the session's model.
+    fn record_usage(&self, data: &Value) {
+        let Some(session) = data.get("sessionID").and_then(Value::as_str) else {
+            return;
+        };
+        let Some(tokens) = transcript::step_tokens(data) else {
+            return;
+        };
+        let Ok(conn) = self.db() else { return };
+        let Ok(s) = store::get_session(&conn, session) else {
+            return;
+        };
+        let cost = data.get("cost").and_then(Value::as_f64);
+        let _ = crate::settings::usage::record(
+            &conn,
+            crate::settings::usage::Source::Agent,
+            &s.model,
+            tokens,
+            cost,
+            &now(),
+        );
     }
 
     fn drop_pending_for(&self, session_id: &str) {

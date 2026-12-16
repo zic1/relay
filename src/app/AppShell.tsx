@@ -8,6 +8,7 @@ import { SettingsArea } from "@/features/settings/SettingsArea";
 import { WorkspaceArea } from "@/features/workspace/WorkspaceArea";
 import { CommandsProvider } from "@/features/commands/CommandsProvider";
 import { ProvidersProvider } from "@/features/providers/ProvidersProvider";
+import { AppearanceProvider } from "@/features/settings/AppearanceProvider";
 import { WorkspaceProvider } from "@/features/workspace/WorkspaceProvider";
 import { ActivityRail } from "./ActivityRail";
 import type { AreaId } from "./areas";
@@ -54,6 +55,7 @@ export function AppShell() {
   const appInfo = useAppInfo();
   return (
     <TooltipProvider>
+      <AppearanceProvider>
       <NavigationProvider>
         <WorkspaceProvider>
           <CommandsProvider>
@@ -69,6 +71,7 @@ export function AppShell() {
           </CommandsProvider>
         </WorkspaceProvider>
       </NavigationProvider>
+      </AppearanceProvider>
     </TooltipProvider>
   );
 }

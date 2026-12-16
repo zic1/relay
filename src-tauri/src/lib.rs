@@ -6,6 +6,7 @@ mod error;
 mod exec;
 mod providers;
 mod review;
+mod settings;
 mod state;
 mod terminal;
 mod workspace;
@@ -26,6 +27,9 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             let conn = db::open(&data_dir.join("relay.db"))?;
             exec::audit::mark_interrupted(&conn)?;
+            if let Ok(a) = settings::appearance::load(&conn) {
+                commands::settings::apply_zoom(app.handle(), &a);
+            }
             chat::store::mark_interrupted(&conn)?;
             let db = Arc::new(Mutex::new(conn));
             let commands = exec::service::CommandService::new(
@@ -73,6 +77,12 @@ pub fn run() {
             commands::app::app_info,
             commands::app::app_set_unsaved,
             commands::app::app_quit,
+            commands::settings::settings_appearance,
+            commands::settings::settings_set_appearance,
+            commands::settings::usage_summary,
+            commands::settings::storage_info,
+            commands::settings::storage_clear,
+            commands::settings::storage_compact,
             commands::review::review_status,
             commands::review::review_diff,
             commands::review::review_stage,

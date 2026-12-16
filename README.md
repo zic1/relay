@@ -47,20 +47,12 @@ AI coding tools tend to lock you into one company's models. Relay is built the o
 | **Conversations** | Chat with any connected model about your project (<kbd>Ctrl</kbd>+<kbd>2</kbd>). Answers stream in as they are written; stop one, regenerate it, or edit an earlier message and ask again. Switch models mid-conversation without losing history, and give each conversation standing instructions. Long conversations are trimmed to fit the model's context window, oldest messages first, and the answer tells you so. Code blocks are highlighted and copyable. Attach files from the workspace as context: only the files you pick are sent, only to the model you chose, and Relay warns you about files that look like they hold secrets. History stays on your computer. |
 | **Agents** | Give a task to an agent (<kbd>Ctrl</kbd>+<kbd>3</kbd>) running on any model you connected that can call tools. It reads the workspace on its own; every file change appears as a diff you apply or reject, and every command it wants to run shows exactly what it is, where it runs and how risky it is (read-only, write, network or destructive). Stop it at any time. The action log lists each request, decision and command result. Powered by [OpenCode](https://github.com/anomalyco/opencode), run and locked down by Relay. |
 | **Change review** | See what changed before you commit (<kbd>Ctrl</kbd>+<kbd>4</kbd>): staged and unstaged files from the workspace's Git repository, as unified or side-by-side diffs. Stage, unstage or discard a whole file or a single hunk; discards ask first and can be undone right after. Edits you approved for an agent are listed under the prompt that caused them. Git is read with libgit2, so reviewing a repository never runs its hooks or configured programs. |
+| **Settings** | Make the interface and the code font bigger or smaller and turn off animations. Add rules that make agents always ask before a command (say `git push`) or never run it; rules can only make things stricter. See how many tokens each model used in chat and agents, with an estimated cost where the price is known. See what Relay stores, clear old agent logs and usage history, and compact the database. |
 | **Relay Office** | A small pixel-art studio (<kbd>Ctrl</kbd>+<kbd>6</kbd>) where agents are characters: they type at their desks, think, take notes, walk over to talk and celebrate finished tasks. Click one to see its task, model and recent activity, send it to another room, or change how it looks. Agents with a real session show their live activity; the others are simulated, and the office says which. |
 
 ### Coming next
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/providers.png" alt="Providers screen listing the planned providers"></td>
-    <td width="50%"><img src="docs/images/settings.png" alt="Settings screen with version information and upcoming sections"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Provider support: Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Ollama, custom endpoints</sub></td>
-    <td align="center"><sub>Settings, with sections marked by the milestone that delivers them</sub></td>
-  </tr>
-</table>
+Accessibility work, a keyboard map, first-run onboarding, signed installers and auto-update (M10).
 
 Areas that aren't built yet say so plainly in the app. Relay never shows buttons that only pretend to work.
 
@@ -188,7 +180,7 @@ Relay is designed so a mistake, a misbehaving model or a compromised web page ca
 - **Scoped paths, checked in Rust.** Every path is resolved (symlinks included) and must stay inside the workspace root. `..`, drive letters and Windows alternate data streams are rejected outright.
 - **No raw filesystem or shell access from the UI.** Tauri's general-purpose `fs` and `shell` plugins aren't exposed; the UI can only call Relay's own narrow commands. A strict Content Security Policy blocks remote scripts.
 - **Secrets in the OS keychain.** API keys go to Windows Credential Manager, macOS Keychain or the Secret Service, never to Relay's database, logs or the UI. Relay sends a key only over HTTPS (or to a server on your own computer), never follows redirects with it, and scrubs it from error messages.
-- **Approved agent commands.** Agent commands run without a shell, only inside the open workspace. Anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log.
+- **Approved agent commands.** Agent commands run without a shell, only inside the open workspace. Anything an agent asks to run that can change files, use the network or delete data waits for your approval, destructive commands are confirmed again in a system dialog, and every agent request lands in a redacted log. Your own rules can make an agent ask first or block a command, never skip approval.
 - **Terminals are yours alone.** Only you can open a terminal or type into one; agents have no access to them. Relay chooses the shell and starts it in the workspace folder, never with more rights than Relay itself has (an administrator Relay is labelled), and without Relay's engine settings in its environment. Provider keys are never in that environment. Closing the tab, the workspace or Relay ends the shell and everything it started.
 - **A locked-down agent engine.** The engine runs as a separate process per workspace, bound to 127.0.0.1 with a random password, a cleared environment and its own private config folders. Its config holds no keys (they're passed to that process only) and allows only the providers you set up. Its shell tool is disabled; commands go through Relay's approval service instead, and every file change waits for you.
 
@@ -207,7 +199,8 @@ The full reasoning is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the [d
 | **M6** | Real AI conversations: context limits, instructions, edit and regenerate, highlighted code | ✅ Done |
 | **M7** | Interactive terminals and a better editor: PTY shells, highlighting, live reload, close guard | ✅ Done |
 | **M8** | Change review: Git diffs, stage/discard per file and hunk, agent edits per turn | ✅ Done |
-| **M9** | Settings, usage tracking, installers and auto-update | Planned |
+| **M9** | Settings: appearance, agent command rules, token usage per model, storage cleanup | ✅ Done |
+| **M10** | Accessibility, keyboard map, onboarding, installers, signing and auto-update | Planned |
 
 Details per milestone are in [docs/ROADMAP.md](docs/ROADMAP.md).
 

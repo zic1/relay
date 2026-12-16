@@ -4,6 +4,7 @@ import { errorMessage } from "@/core/ipc/errors";
 import { useCommands } from "@/features/commands/CommandsProvider";
 import { RiskBadge } from "@/features/commands/labels";
 import { cn } from "@/lib/utils";
+import { CommandRules } from "./CommandRules";
 
 const TIMEOUTS = [30, 60, 120, 300, 600, 1800, 3600];
 
@@ -78,6 +79,8 @@ export function CommandPermissions() {
         </div>
         <span className="shrink-0 text-xs text-muted-foreground">Never run</span>
       </div>
+
+      <CommandRules policy={policy} onSave={(rules) => setPolicy({ ...policy, rules })} />
 
       <label className="flex items-center justify-between gap-6 py-3">
         <span>

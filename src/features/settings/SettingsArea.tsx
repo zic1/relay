@@ -2,13 +2,20 @@ import { AreaFrame } from "@/app/AreaFrame";
 import { getArea } from "@/app/areas";
 import type { AppInfoState } from "@/app/useAppInfo";
 import { DefaultModels } from "@/features/providers/DefaultModels";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { CommandPermissions } from "./CommandPermissions";
+import { Section } from "./controls";
+import { StorageSettings } from "./StorageSettings";
+import { UsageSettings } from "./UsageSettings";
 
-const SECTIONS: { title: string; milestone: string; summary: string }[] = [
-  { title: "Appearance", milestone: "M9", summary: "Theme, density, fonts" },
-  { title: "Storage", milestone: "M9", summary: "Database location, history retention" },
-  { title: "Usage", milestone: "M9", summary: "Tokens and estimated cost per provider" },
-];
+const NAV = [
+  { id: "settings-appearance", label: "Appearance" },
+  { id: "settings-models", label: "Default models" },
+  { id: "settings-commands", label: "Agent commands" },
+  { id: "settings-usage", label: "Usage" },
+  { id: "settings-storage", label: "Storage" },
+  { id: "settings-about", label: "About" },
+] as const;
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -23,50 +30,70 @@ export function SettingsArea({ appInfo }: { appInfo: AppInfoState }) {
   const area = getArea("settings");
   return (
     <AreaFrame area={area}>
-      <div className="mx-auto w-full max-w-2xl px-8 py-8">
-        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">About</h2>
-        <dl className="mb-10 divide-y border-y">
-          {appInfo.status === "loading" && <Row label="Status" value="Loading…" />}
-          {appInfo.status === "error" && <Row label="Backend" value={appInfo.error.message} />}
-          {appInfo.status === "ready" && (
-            <>
-              <Row label="Version" value={appInfo.info.version} />
-              <Row label="Tauri" value={appInfo.info.tauriVersion} />
-              <Row label="Platform" value={`${appInfo.info.os} · ${appInfo.info.arch}`} />
-              <Row label="Build" value={appInfo.info.debug ? "debug" : "release"} />
-            </>
-          )}
-        </dl>
+      <div className="mx-auto flex w-full max-w-4xl gap-10 px-8 py-8">
+        <nav aria-label="Settings sections" className="sticky top-8 hidden w-36 shrink-0 self-start md:block">
+          <ul className="space-y-0.5">
+            {NAV.map((n) => (
+              <li key={n.id}>
+                <a
+                  href={`#${n.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById(n.id)?.scrollIntoView({ block: "start" });
+                  }}
+                  className="block rounded-sm px-2 py-1 text-xs text-muted-foreground hover:bg-white/[0.04] hover:text-foreground"
+                >
+                  {n.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Default models</h2>
-        <p className="mb-2 text-xs text-subtle-foreground">
-          Pick from the models of your providers. Capabilities are edited per model in Providers.
-        </p>
-        <div className="mb-10">
-          <DefaultModels />
+        <div className="min-w-0 max-w-2xl flex-1">
+          <Section id="settings-appearance" title="Appearance">
+            <AppearanceSettings />
+          </Section>
+
+          <Section
+            id="settings-models"
+            title="Default models"
+            description="Pick from the models of your providers. Capabilities are edited per model in Providers."
+          >
+            <DefaultModels />
+          </Section>
+
+          <Section
+            id="settings-commands"
+            title="Agent command permissions"
+            description="Commands you type in the terminal run right away. Commands an agent asks for follow these rules and are recorded in the agent log. Either way, Relay runs them without a shell and only inside the open workspace."
+          >
+            <CommandPermissions />
+          </Section>
+
+          <Section id="settings-usage" title="Usage" description="Tokens used per model, from chat and agents.">
+            <UsageSettings />
+          </Section>
+
+          <Section id="settings-storage" title="Storage" description="What Relay keeps on this computer.">
+            <StorageSettings />
+          </Section>
+
+          <Section id="settings-about" title="About">
+            <dl className="divide-y border-y">
+              {appInfo.status === "loading" && <Row label="Status" value="Loading…" />}
+              {appInfo.status === "error" && <Row label="Backend" value={appInfo.error.message} />}
+              {appInfo.status === "ready" && (
+                <>
+                  <Row label="Version" value={appInfo.info.version} />
+                  <Row label="Tauri" value={appInfo.info.tauriVersion} />
+                  <Row label="Platform" value={`${appInfo.info.os} · ${appInfo.info.arch}`} />
+                  <Row label="Build" value={appInfo.info.debug ? "debug" : "release"} />
+                </>
+              )}
+            </dl>
+          </Section>
         </div>
-
-        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Agent command permissions</h2>
-        <p className="mb-2 text-xs text-subtle-foreground">
-          Commands you type in the terminal run right away. Commands an agent asks for follow these rules and are
-          recorded in the agent log. Either way, Relay runs them without a shell and only inside the open workspace.
-        </p>
-        <div className="mb-10">
-          <CommandPermissions />
-        </div>
-
-        <h2 className="mb-1 text-xs font-medium uppercase tracking-wider text-subtle-foreground">Coming next</h2>
-        <ul className="divide-y border-y">
-          {SECTIONS.map((s) => (
-            <li key={s.title} className="flex items-center justify-between py-2.5">
-              <div>
-                <div>{s.title}</div>
-                <div className="text-xs text-subtle-foreground">{s.summary}</div>
-              </div>
-              <span className="font-mono text-2xs text-subtle-foreground">{s.milestone}</span>
-            </li>
-          ))}
-        </ul>
       </div>
     </AreaFrame>
   );

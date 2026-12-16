@@ -63,7 +63,7 @@ relay/
 │  │  ├─ review/              Git changes and agent change sets, unified / side-by-side diffs (ADR-0011)
 │  │  ├─ office/              Relay Office: Canvas 2D pixel-art view of agent activity (ADR-0005)
 │  │  ├─ providers/
-│  │  └─ settings/
+│  │  └─ settings/            appearance, command rules, usage and storage sections (ADR-0012)
 │  ├─ core/                    framework-free domain layer (no React imports)
 │  │  ├─ models/               model descriptors + capabilities
 │  │  ├─ conversations/        conversation, message and stream event types
@@ -72,6 +72,7 @@ relay/
 │  │  ├─ workspace/            workspace, file tree, change set types
 │  │  ├─ terminal/             terminal session, output and service types
 │  │  ├─ review/               repository status, diff, hunk and change-set types
+│  │  ├─ settings/             appearance, usage and storage types
 │  │  └─ ipc/                  typed wrappers around Tauri invoke/events
 │  ├─ components/ui/           shadcn/ui primitives (owned source, restyled)
 │  ├─ lib/                     small utilities (incl. the dependency-free syntax highlighter)
@@ -88,6 +89,7 @@ relay/
 │  │  ├─ chat/                 conversations, messages, attachments, streaming answers (ADR-0007)
 │  │  ├─ terminal/             interactive shells on PTYs: shell choice, sessions, scrollback (ADR-0010)
 │  │  ├─ review/               Git status, diffs, stage/unstage/discard via libgit2, discard undo (ADR-0011)
+│  │  ├─ settings/             appearance, usage recording and summary, storage sizes and cleanup (ADR-0012)
 │  │  └─ commands/             IPC handlers (thin; delegate to domain modules)
 │  ├─ capabilities/            Tauri 2 permission sets (least privilege)
 │  └─ tauri.conf.json
@@ -111,6 +113,8 @@ Rules:
 | Conversations | SQLite `conversations`, `messages`, `message_attachments` | instructions per conversation; attachments keep the exact text that was sent; answers record how many messages were left out to fit the context window; never API keys |
 | Agent change sets | SQLite `agent_turns`, `agent_changes` | one row per prompt; one per file of each approved edit, with its diff (max 1 MB); kept when a session is deleted |
 | Agent command log | SQLite `command_runs` | agent commands only; redacted command, args and output (max 512 KB per run); never environment variables |
+| Token usage | SQLite `usage_events` | one row per chat answer and agent step: provider, model, source, token counts, cost when known; no text (ADR-0012) |
+| Appearance, command rules | SQLite `settings` (`ui.appearance`, exec policy) | validated in Rust; invalid stored values fall back to defaults |
 | Engine state | isolated `OPENCODE_CONFIG_DIR` under app data | never the user's global OpenCode config |
 
 ## 5. Security model
@@ -150,6 +154,10 @@ Rules:
   Shells run with Relay's rights (an elevated Relay is shown as such), without Relay's engine
   settings in their environment, and their process trees are killed when the tab, the
   workspace or Relay closes.
+- **Command rules** (ADR-0012). The user's rules can make an agent command ask or be denied;
+  they never turn a question into an automatic run. They don't apply to commands the user types.
+- **Storage cleanup** (ADR-0012). Clearing logs is confirmed, never removes a command that is
+  waiting or running, and leaves the agent action log, conversations and sessions alone.
 - **CSP and prototype freeze.** Strict `default-src 'self'`; no remote scripts; IPC only;
   `Object.prototype` frozen (`freezePrototype`).
 
@@ -240,4 +248,5 @@ and the UI offers chat-only mode instead of failing at runtime.
 - ADR-0008: OpenCode v2 runs as a locked-down sidecar per workspace; its commands and edits are approved in Relay.
 - ADR-0009: Chat fits history to the model's context window newest-first, keeps instructions in the system channel, and edits rewrite history from the edited message on. Chat has no tools; doing things in the workspace is Agent mode.
 - ADR-0011: Change review uses libgit2 (no CLI, so nothing from the repository runs), only the workspace's own repository, content-based hunk ids, undoable discards, and approved agent edits recorded per turn.
+- ADR-0012: Settings are validated and stored in Rust; zoom is applied by Rust; command rules can only tighten approval; usage comes from provider reports and cost only from known prices; cleanup is confirmed and spares live commands.
 - ADR-0010: Interactive terminals are user-only PTY shells owned by Rust, started in the workspace root, outside the agent path; the editor stays a textarea with highlighting, line numbers and line-ending preservation.

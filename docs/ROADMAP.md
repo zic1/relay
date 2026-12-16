@@ -119,6 +119,25 @@ whose backend does not exist yet; unbuilt areas show an honest "not available ye
 - Later: commit, branch and stash UI; reverting an agent turn as a whole; submodules and
   linked worktrees. Agent change sets were checked with tests, not with a live agent run.
 
-## M9 — Settings, usage and polish
-- Appearance, permission rules editor, storage management, token/usage stats per provider.
-- Accessibility pass, keyboard map, onboarding, installers + signing, auto-update.
+## M9 — Settings, usage and storage (done)
+- Appearance: interface zoom (80–150 %, applied by Rust to the window), code font size for the
+  editor, diffs and terminals (applied live, including to open terminals), and reduce motion.
+- Agent command rules: a command prefix that always asks or is blocked for agents. Rules can
+  only tighten approval; there is no "allow" (ADR-0012). Validated and stored in Rust.
+- Usage: tokens per provider, model and source (chat or agent) for 24 hours, 7 or 30 days or
+  all time, recorded from what providers report; chat usage from before M9 is backfilled.
+  Estimated cost only where a price is known, otherwise "—".
+- Storage: data folder, database and engine sizes, record counts; clear the agent command log
+  or agent change records (all or older than 30 days) and usage history, each confirmed;
+  compact the database. Waiting or running commands are never cleared.
+- Moved to M10: accessibility pass, keyboard map, onboarding, installers, signing, auto-update.
+- Tested: Rust tests for rule matching, validation and gating, appearance validation, usage
+  grouping and pricing, cleanup and sizes; by hand in the running app on Windows (zoom, font
+  size in editor and an open terminal, motion, adding, rejecting and removing rules, usage
+  from backfilled chat data, compacting).
+- Not tested live: usage from an agent run (covered by a test on the event format), and the
+  zoom being reapplied after a restart.
+
+## M10 — Accessibility and distribution
+- Accessibility pass (screen readers, focus order, contrast), keyboard map, first-run onboarding.
+- Installers for Windows, macOS and Linux, code signing (needs the user's certificates), auto-update.

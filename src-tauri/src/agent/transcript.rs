@@ -168,6 +168,23 @@ impl ToolNames {
     }
 }
 
+/// The tokens of a `session.step.ended` / `session.step.failed` event, if it has any.
+pub fn step_tokens(data: &Value) -> Option<crate::settings::usage::Tokens> {
+    let t = data.get("tokens")?;
+    let n = |ptr: &str| {
+        t.pointer(ptr)
+            .and_then(Value::as_f64)
+            .map_or(0, |v| v.max(0.0) as u64)
+    };
+    Some(crate::settings::usage::Tokens {
+        input: n("/input"),
+        output: n("/output"),
+        reasoning: n("/reasoning"),
+        cache_read: n("/cache/read"),
+        cache_write: n("/cache/write"),
+    })
+}
+
 /// Maps one engine event to a Relay event. `None` for events Relay doesn't show.
 pub fn map_event(kind: &str, data: &Value, tools: &mut ToolNames) -> Option<AgentEvent> {
     let message_id = || s(data, "assistantMessageID").to_string();
@@ -260,6 +277,18 @@ mod tests {
                 "finish":"stop"}),
             json!({"id":"msg_1","time":{"created":1},"text":"RUN: git status","type":"user"}),
         ]
+    }
+
+    #[test]
+    fn step_tokens_are_read_from_step_events() {
+        let t = step_tokens(&json!({"sessionID":"s","cost":0.01,
+            "tokens":{"input":120,"output":30,"reasoning":5,"cache":{"read":1000,"write":0}}}))
+        .unwrap();
+        assert_eq!(
+            (t.input, t.output, t.reasoning, t.cache_read),
+            (120, 30, 5, 1000)
+        );
+        assert!(step_tokens(&json!({"sessionID":"s"})).is_none());
     }
 
     #[test]

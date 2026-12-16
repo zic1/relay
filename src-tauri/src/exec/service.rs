@@ -112,11 +112,17 @@ pub struct CommandService {
 
 /// Commands the user types run immediately (they are the user's own action). Agent commands
 /// follow the approval policy. Blocked commands never run, whoever asks.
-fn gate_for(origin: Origin, risk: Risk, policy: &policy::ExecPolicy) -> Gate {
+/// The user's rules apply to agent commands only.
+fn gate_for(
+    origin: Origin,
+    risk: Risk,
+    policy: &policy::ExecPolicy,
+    rule: Option<policy::RuleAction>,
+) -> Gate {
     match (origin, risk) {
         (_, Risk::Blocked) => Gate::Deny,
         (Origin::User, _) => Gate::RunNow,
-        (Origin::Agent, risk) => policy::gate(risk, policy),
+        (Origin::Agent, risk) => policy::gate(risk, policy, rule),
     }
 }
 
@@ -151,8 +157,22 @@ impl CommandService {
             )));
         }
         let root = input.scope.root().to_path_buf();
-        let classification = classify(&parsed, &cwd_abs, &root);
         let policy = policy::load(&*lock(&self.db)?)?;
+        let mut classification = classify(&parsed, &cwd_abs, &root);
+        let rule = match input.origin {
+            Origin::Agent => policy::matching_rule(&policy, &parsed).cloned(),
+            Origin::User => None,
+        };
+        if let Some(rule) = &rule {
+            classification.reasons.push(match rule.action {
+                policy::RuleAction::Block => {
+                    format!("Your rule \"{}\" blocks this for agents.", rule.pattern)
+                }
+                policy::RuleAction::Ask => {
+                    format!("Your rule \"{}\" always asks first.", rule.pattern)
+                }
+            });
+        }
         let timeout_secs =
             policy::clamp_timeout(input.timeout_secs.unwrap_or(policy.default_timeout_secs));
 
@@ -187,7 +207,7 @@ impl CommandService {
             output_truncated: false,
         };
 
-        match gate_for(run.origin, run.risk, &policy) {
+        match gate_for(run.origin, run.risk, &policy, rule.map(|r| r.action)) {
             Gate::Deny => {
                 let t = now();
                 run.decision = Decision::Denied;
@@ -637,6 +657,7 @@ mod tests {
                 &ExecPolicy {
                     read_only,
                     default_timeout_secs: 60,
+                    rules: vec![],
                 },
             )
             .unwrap();
@@ -711,6 +732,44 @@ mod tests {
         );
         assert_eq!(f.stored(&run.id).status, RunStatus::AwaitingApproval);
         assert_eq!(f.svc.live().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rules_make_agent_commands_stricter_and_leave_the_user_alone() {
+        let f = fixture();
+        policy::save(
+            &f.db.lock().unwrap(),
+            &ExecPolicy {
+                read_only: ReadOnlyMode::Auto,
+                default_timeout_secs: 60,
+                rules: vec![
+                    policy::CommandRule {
+                        pattern: "cargo --version".into(),
+                        action: policy::RuleAction::Ask,
+                    },
+                    policy::CommandRule {
+                        pattern: "cargo build".into(),
+                        action: policy::RuleAction::Block,
+                    },
+                ],
+            },
+        )
+        .unwrap();
+        // Read-only, normally automatic here, but the rule asks first.
+        let asked = f.request("cargo --version").unwrap();
+        assert_eq!(asked.status, RunStatus::AwaitingApproval);
+        assert!(
+            asked.reasons.iter().any(|r| r.contains("always asks")),
+            "{:?}",
+            asked.reasons
+        );
+        // Blocked for agents: recorded, never runnable.
+        let blocked = f.request("cargo build --release").unwrap();
+        assert_eq!(blocked.status, RunStatus::Blocked);
+        assert!(f.svc.approve(&blocked.id, |_| true).is_err());
+        // The user's own commands don't follow agent rules.
+        let typed = f.user("cargo --version").unwrap();
+        assert_ne!(typed.status, RunStatus::AwaitingApproval);
     }
 
     #[test]
